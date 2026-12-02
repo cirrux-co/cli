@@ -141,3 +141,8 @@ test('formatThreadList uses the empty message and appends the cursor footer', ()
   )
   expect(out).toContain('cursor: MTc1OTg1MTAyNw')
 })
+
+test('formatThread shows how much space the thread takes, when the server says', () => {
+  expect(formatThread({ ...baseThread, size_bytes: 2048 })).toMatch(/From: Ada <ada@example\.com> .+ {2}2\.0 KB$/m)
+  expect(formatThread(baseThread)).not.toMatch(/ (B|KB|MB|GB)$/m)
+})

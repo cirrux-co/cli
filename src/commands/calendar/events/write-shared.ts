@@ -18,3 +18,18 @@ export function formatWrittenEvent(event: CalendarEvent): string {
 
   return `${event.id}\t${start} → ${end}\t${event.title ?? '(no title)'}${suffix}`
 }
+
+export const SEND_UPDATES = ['all', 'none'] as const
+
+export type SendUpdatesQuery = { ok: true; query: string } | { ok: false; message: string }
+
+/**
+ * `--send-updates none` writes without emailing anyone. The default sends what
+ * the calendar app would, so only `none` reaches the URL.
+ */
+export function sendUpdatesQuery(value: string | undefined): SendUpdatesQuery {
+  if (value === undefined || value === 'all') return { ok: true, query: '' }
+  if (value === 'none') return { ok: true, query: '?send_updates=none' }
+
+  return { ok: false, message: `--send-updates must be one of: ${SEND_UPDATES.join(', ')}.` }
+}

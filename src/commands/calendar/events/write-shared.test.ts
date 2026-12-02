@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { type CalendarEvent } from '../calendar-shared.js'
-import { formatWrittenEvent } from './write-shared.js'
+import { formatWrittenEvent, sendUpdatesQuery } from './write-shared.js'
 
 function event(overrides: Partial<CalendarEvent> = {}): CalendarEvent {
   return {
@@ -66,5 +66,21 @@ describe('formatWrittenEvent', () => {
 
   test('falls back when the title is inherited or unset', () => {
     expect(formatWrittenEvent(event({ title: null }))).toContain('(no title)')
+  })
+})
+
+describe('sendUpdatesQuery', () => {
+  test('sends what the calendar app would by default', () => {
+    expect(sendUpdatesQuery(undefined)).toEqual({ ok: true, query: '' })
+    expect(sendUpdatesQuery('all')).toEqual({ ok: true, query: '' })
+  })
+
+  test('asks the server to email nobody', () => {
+    expect(sendUpdatesQuery('none')).toEqual({ ok: true, query: '?send_updates=none' })
+  })
+
+  test('refuses anything else, so a typo never emails the guests', () => {
+    expect(sendUpdatesQuery('None')).toEqual({ ok: false, message: '--send-updates must be one of: all, none.' })
+    expect(sendUpdatesQuery('externalOnly').ok).toBe(false)
   })
 })

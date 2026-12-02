@@ -2,6 +2,7 @@ import { authedRequest } from '../../api.js'
 import { handleApiError } from '../../api-errors.js'
 import { output, type OutputOptions } from '../../output.js'
 import { requireCredentials } from '../../session.js'
+import { formatSize } from '../../format-size.js'
 import { formatAddresses } from '../thread/list.js'
 
 interface EmailAttachment {
@@ -27,6 +28,7 @@ interface Email {
   date: string
   labels: string[]
   attachments: EmailAttachment[]
+  size_bytes?: number
 }
 
 export function formatEmailDetail(email: Email): string {
@@ -47,6 +49,7 @@ export function formatEmailDetail(email: Email): string {
     `Read:        ${email.read_at ? 'Yes' : 'No'}`,
     `Flagged:     ${email.flagged_at ? 'Yes' : 'No'}`,
     `Labels:      ${email.labels.join(', ') || 'None'}`,
+    ...(email.size_bytes === undefined ? [] : [`Size:        ${formatSize(email.size_bytes)}`]),
     `Attachments: ${attachments}`,
     ...(email.snippet ? [`Snippet:     ${email.snippet}`] : []),
   ].join('\n')

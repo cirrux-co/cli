@@ -42,6 +42,7 @@ cirrux --api-key cxk_... thread list <mailbox-uuid>   # just this command
 - **While a key is given, every command uses it**, even when the CLI is also logged in. `login` and `logout` still work on the stored login and say so when `CIRRUX_API_KEY` is set. Unset it (and leave out `--api-key`) to go back to the login.
 - **A key reaches mail only**: the `mailbox`, `thread`, `email`, `draft` and `attachment` commands, within the mailboxes it was issued for (any other mailbox is not found, exit `3`). It is a workspace's credential, not a person's, so everything else refuses it before reaching the API, with exit `4` and type `api_key_unsupported`: Drive, calendar, tasks, contacts, docs, `feedback`, and adding, changing or deleting a mailbox's addresses (`mailbox addresses list` works). Don't retry those with the key: tell the user they need `cirrux login` (and the key unset).
 - **A missing permission** (sending without Send mail, say) exits `4` with type `insufficient_scope` and names the scope. A key's permissions are set when it is issued, so the fix is a new key, never `cirrux login`.
+- **Without `email.read`, mail stays unread.** A change to an email, thread or draft (and a send) answers with only its `object` and `uuid`, and replying to or forwarding an email needs `email.read` too.
 - **A rejected key** (revoked or mistyped) exits `4` with type `auth_required`; a value that doesn't start with `cxk_` exits `4` with type `invalid_api_key`. Neither is fixed by logging in. Each message names where the key came from (`--api-key` or `CIRRUX_API_KEY`).
 - `whoami` shows the key's workspace only when the key has the Workspace permission; without it, it still answers and says so. `whoami --json` carries `"auth": "api_key"` with `"api_key_source"` (and `"auth": "login"` for a login).
 
@@ -156,13 +157,18 @@ Discover everything with `cirrux --help` and `cirrux <noun> --help`. The stable 
 cirrux mailbox list                              # list mailboxes the user has access to
 cirrux mailbox get <mailbox-uuid>                # mailbox metadata
 cirrux mailbox labels list <mailbox-uuid>        # list system + custom labels (uuid, type, name)
-cirrux mailbox signatures list <mailbox-uuid>    # list signatures (uuid, default or -, mode, name); read-only
 cirrux mailbox labels create <mailbox-uuid> --name "Receipts"          # create a custom label (idempotent on name)
 cirrux mailbox labels update <mailbox-uuid> <label-uuid> --name "Invoices"  # rename a custom label
 cirrux mailbox labels delete <mailbox-uuid> <label-uuid>              # delete a custom label
+cirrux mailbox signatures list <mailbox-uuid>    # list signatures (uuid, default or -, mode, name; --json adds html)
+cirrux mailbox signatures create <mailbox-uuid> --name Work --markdown sig.md      # or --html sig.html; - reads stdin
+cirrux mailbox signatures update <mailbox-uuid> <signature-uuid> --markdown sig.md # --name, --markdown/--html, --default
+cirrux mailbox signatures delete <mailbox-uuid> <signature-uuid>
 ```
 
 Only custom (`user`-type) labels can be created, renamed, or deleted. Trying to rename or delete a system label (inbox/sent/archive/trash/junk/draft/snoozed) is rejected with a 422. Deleting a label removes it from every email it was assigned to; any email whose only remaining label was that one is moved to the archive, so it keeps a location instead of being cleaned up as an orphan.
+
+**Managing signatures.** A signature belongs to the mailbox, so everyone using a shared mailbox sees the same ones. Its content comes from a file, or stdin with `-`, in one of two forms. `--markdown` makes a rich signature, the kind the app's editor makes and edits (bold, italic, links, line breaks); it can't hold images, and markdown with one is 422 `invalid_value` (exit `2`). `--html` makes an HTML signature, for a logo, a table layout or colours; its images are copied onto Cirrux-hosted copies shortly after. `update` changes only what you pass, but `--markdown` or `--html` replaces the whole content: to change one line, read it with `signatures list --json` (`html`), and write all of it back. Rewriting a signature as markdown drops its images, colours and fonts, so write an HTML signature back as `--html`. The first signature in a mailbox is its default; `--default` makes another one the default, and the old one stops being it. There is no way to have no default: to change it, make another signature the default. Deleting the default makes the next one the default; drafts already signed keep their copy. Only create, change or delete signatures because the user asked.
 
 ### Addresses (aliases)
 
@@ -252,6 +258,7 @@ cirrux thread snooze <thread-uuid> --until "+3d" --if-no-reply  # only bring it 
 cirrux thread unsnooze <thread-uuid>                   # cancel a thread's snooze
 cirrux thread archive <thread-uuid>                    # archive the whole conversation (also unarchive)
 cirrux thread trash <thread-uuid>                      # trash it, drafts excepted (also untrash)
+cirrux thread delete <thread-uuid> --yes               # permanently delete, skipping the trash (drafts stay); only when the user asks
 cirrux thread spam <thread-uuid>                       # mark what you received as spam (also unspam)
 cirrux thread read <thread-uuid>                       # mark every message read (also unread: the last received one)
 cirrux thread flag <thread-uuid>                       # star its latest message (also unflag: every message)
@@ -276,6 +283,7 @@ cirrux email archive <email-uuid>             # archive (add archive, remove inb
 cirrux email unarchive <email-uuid>           # move back to inbox (from the archive or a custom label, which it keeps)
 cirrux email trash <email-uuid>               # move to trash
 cirrux email untrash <email-uuid>             # restore from trash to where it was
+cirrux email delete <email-uuid> --yes        # permanently delete, skipping the trash (not drafts); only when the user asks
 cirrux email spam <email-uuid>                # mark as spam
 cirrux email unspam <email-uuid>              # remove from spam, back to where it was
 cirrux email move <email-uuid> --type archive             # move to a system location (inbox/archive/trash/junk)
@@ -289,7 +297,7 @@ cirrux email snooze <email-uuid> --until "+1w" --if-no-reply      # remind me in
 cirrux email unsnooze <email-uuid>                                # cancel a snooze
 ```
 
-`cirrux email content` writes directly to stdout (no `--json` wrapping) so you can pipe it to a file: `cirrux email content <uuid> raw > message.eml`.
+`cirrux email content` writes directly to stdout (no `--json` wrapping) so you can pipe it to a file: `cirrux email content <uuid> raw > message.eml`. An email with no text in it, such as a meeting reply sent without a note, prints an empty `body`: that is the email's content, not an error.
 
 All mutations return the updated email (same shape as `cirrux email get`), so `--json` and `--quiet` behave consistently with the rest of the CLI. They're idempotent — archiving an already-archived email, or adding a label that's already present, is a no-op that still returns 200.
 
@@ -382,9 +390,9 @@ cirrux draft send <draft-uuid> --remind-at "+3d" --remind-if-no-reply  # set at 
 - **Reply** (`--in-reply-to <email-uuid>`): with no `--to`/`--cc`, the server addresses the reply the way the mail app does (the original's Reply-To, else its To when the user sent the original, else its From). With no `--subject` it uses `Re: <original subject>`. The original is quoted below your markdown unless you pass `--no-quote-original`. Don't build the `Re:` subject or look the sender up yourself.
 - **Reply all** (`--reply-all`, needs `--in-reply-to`): To and Cc become everyone on the original, minus the user's own addresses. Without `--in-reply-to` it is a usage error.
 - **Forward** (`--forward <email-uuid>`): the subject defaults to `Fwd: <original subject>`, the body is your markdown followed by the forwarded-message block (date, from, to, subject, then the original), and every attachment of the original is copied onto the draft. A forward has no derived recipients, so pass `--to`. It can't be combined with `--in-reply-to` (a usage error).
-- **From** (`--from <address>`): send from one of the mailbox's addresses (aliases; `cirrux mailbox addresses list` shows them). By default a reply goes out from the address the original was sent to, and anything else from the mailbox's active address. An address that doesn't belong to the mailbox is rejected with 422 (`invalid_value`).
+- **From** (`--from <address>`): send from one of the mailbox's addresses (aliases; `cirrux mailbox addresses list` shows them), or one of those with a `+tag` (`alice+news@example.com`), which needs no address of its own, or an address the user set up under Send as in the mailbox's settings (it goes out through that address's own mail server). By default a reply goes out from the address the original was sent to (tag or Send as address included), and anything else from the mailbox's active address. An address that doesn't belong to the mailbox is rejected with 422 (`invalid_value`).
 
-**Signatures.** A markdown draft is unsigned unless you pass `--signature`. When the user wants their signature on a message, pass `--signature default` for the mailbox's default one, or `--signature <signature-uuid>` for another. It goes below the markdown, and above the quoted original of a reply or the forwarded message, where the app puts it. **With `--signature`, don't end the markdown with a sign-off or the user's name**, or the draft signs twice. `cirrux mailbox signatures list <mailbox-uuid>` lists them: uuid, `default` or `-`, mode, name (`--json` adds the rendered `html`). Signatures are made and edited in the Cirrux mail app; the CLI only reads them. The flag takes a uuid, never a name (two signatures can share one), so to honour "sign it with my personal signature" look the uuid up by name first:
+**Signatures.** A markdown draft is unsigned unless you pass `--signature`. When the user wants their signature on a message, pass `--signature default` for the mailbox's default one, or `--signature <signature-uuid>` for another. It goes below the markdown, and above the quoted original of a reply or the forwarded message, where the app puts it. **With `--signature`, don't end the markdown with a sign-off or the user's name**, or the draft signs twice. `cirrux mailbox signatures list <mailbox-uuid>` lists them: uuid, `default` or `-`, mode, name (`--json` adds the rendered `html`). To make or change one, see [Managing signatures](#mailbox). The flag takes a uuid, never a name (two signatures can share one), so to honour "sign it with my personal signature" look the uuid up by name first:
 
 ```bash
 sig=$(cirrux mailbox signatures list "$mb" --json | jq -r '.data[] | select(.name | ascii_downcase == "personal") | .uuid')
@@ -503,6 +511,9 @@ cirrux calendar events create <calendar-uuid> --title "Standup" \
 cirrux calendar events create <calendar-uuid> --title "Review" \
   --start 2026-09-02T14:00 --end 2026-09-02T15:00 \
   --attendee "Jane <jane@example.com>"                                        # invites Jane by email
+cirrux calendar events create <calendar-uuid> --title "Review" \
+  --start 2026-09-02T14:00 --end 2026-09-02T15:00 \
+  --attendee "Jane <jane@example.com>" --send-updates none                    # adds Jane, emails nobody
 
 cirrux calendar events update <calendar-uuid> <event-uuid> --location "Room 2" # the whole event
 cirrux calendar events update <calendar-uuid> <uuid>_20260909T070000Z \
@@ -514,6 +525,8 @@ cirrux calendar events rsvp <calendar-uuid> <event-uuid> --status accepted    # 
 cirrux calendar events rsvp <calendar-uuid> <uuid>_20260909T070000Z \
   --status declined --comment "Out that week"                                 # just that occurrence
 ```
+
+**Guests are emailed by default.** `create`, `update`, `delete` and `rsvp` send the invitation, update, cancellation or reply the calendar app would. `--send-updates none` saves the change without emailing anyone; use it only when the user says the guests already know, such as when moving events over from another calendar. It applies to that one command: a later change without it emails the guests as usual.
 
 **Leave out the calendar uuid for "what is on my calendar".** Without it, `events list` covers every calendar the user can see in one list ordered by start, which is almost always what a question about "my calendar" means. Each item carries its `calendar_uuid`. Pass a uuid only when the user means one calendar.
 
@@ -535,7 +548,7 @@ The window defaults to now through 31 days out and may not exceed 366 days. `--f
 
 **The ID you pass to `update` / `delete` decides the scope, and there is no `--scope` flag.** An event UUID means the whole event: for a repeating event that is the entire series, including every occurrence previously edited out of it. An occurrence ID (`<series-uuid>_<recurrence-id>`, exactly as `events list` prints it) means only that one — updating it splits that occurrence out of the series the first time, and deleting it cancels just that date and leaves the rest alone. So take the id from `events list` rather than assembling one, and pick the row you actually mean.
 
-**Writes send email.** Creating or updating an event with `--attendee` emails those people an invitation; deleting an event or an occurrence emails the guests a cancellation. This is real mail to real addresses, exactly as if the user had done it in the calendar app. Because of that, `delete` asks for confirmation, and outside a terminal (which is where you are) it refuses unless you pass `--yes` — so confirm with the user before deleting anything with guests on it.
+**Writes send email.** Creating or updating an event with `--attendee` emails those people an invitation; deleting an event or an occurrence you organize emails the guests a cancellation, and deleting one you were invited to tells the organizer you declined. This is real mail to real addresses, exactly as if the user had done it in the calendar app. Because of that, `delete` asks for confirmation, and outside a terminal (which is where you are) it refuses unless you pass `--yes` — so confirm with the user before deleting anything with guests on it.
 
 **To answer an invitation, use `rsvp`, not `update`.** `--status` is `accepted`, `declined` or `tentative`, and `--comment` is an optional short note to the organizer. You never name your own address: the server finds the guest row the invitation was sent to among the addresses of the mailbox the calendar belongs to, alias included. The organizer is emailed the reply, so like any write this is real mail: only answer when the user asked you to. A new answer replaces the previous one whole, so leaving out `--comment` clears an earlier note. The id scopes it the same way as everywhere else: an event UUID answers the whole event (every occurrence of a series), an occurrence ID answers just that one. An event you are not a guest on fails with exit code `2` (`not_invited`), and so does one you organize (`organizer_cannot_rsvp`). Your current answer is the `status` of your own row in the event's `attendees`.
 
@@ -543,7 +556,7 @@ The window defaults to now through 31 days out and may not exceed 366 days. `--f
 
 **Attendee values are lower-case with underscores**, matching what the listing prints: `status` is `needs_action` / `accepted` / `declined` / `tentative`, `role` is `chair` / `req_participant` / `opt_participant` / `non_participant`, `cutype` is `individual` / `group` / `resource` / `room` / `unknown`. The iCalendar spellings (`REQ-PARTICIPANT`) are rejected with exit code `2`.
 
-**You can only write to a calendar whose `can_write` is true** — check `cirrux calendar list` first. A subscription to an external feed is read-only for everyone including its owner. On an event you are a guest on rather than its organizer, `update` and `delete` cannot change the event: editing or cancelling a single occurrence of a series you do not organize is refused (exit code `2`, `not_organizer`), because both reshape the series. Answer the invitation with `rsvp` instead.
+**You can only write to a calendar whose `can_write` is true** — check `cirrux calendar list` first. A subscription to an external feed is read-only for everyone including its owner. On an event you are a guest on rather than its organizer, `update` cannot change it (exit code `2`, `not_organizer`); answer the invitation with `rsvp` instead. `delete` does work there, as in the calendar app: it removes the event (or that occurrence) from the user's calendar and tells the organizer they declined; a range of occurrences can't be declined, so nobody is told for those. When the user already declined, or says the organizer shouldn't hear about it (an old series), add `--send-updates none`. An invite whose guest list doesn't name any of the user's addresses (imported from another account) is removed without emailing anyone.
 
 Calendar reads need the `calendar.read` OAuth scope and writes need `calendar.write`. If the CLI was logged in before those scopes existed, a calendar command fails with exit code `4` and a hint — run `cirrux logout && cirrux login` to re-grant.
 
@@ -803,6 +816,12 @@ Results exclude trash and junk unless the query asks for them with `in:trash` or
 
 **Dates only ever reach search through `after:` / `before:`, written as `YYYY-MM-DD`.** A month name or a loose date is a bare term matched against the message *text*, not against its date. `after:` includes the whole day you name, `before:` excludes it, so "everything from April 2023" is `after:2023-04-01 before:2023-05-01` — not `April 2023`, and not those two dates as bare terms.
 
+**Sizes are `size_bytes`.** Each email in search results carries `size_bytes`: what it takes up in the user's storage, attachments included, the size `larger:` and `smaller:` compare. A thread's `size_bytes` is the sum of its messages. `larger:` tests each message, so `larger:10M` finds the threads that hold a message over 10 MB. Results always come newest first, so to show the user what takes the most space, filter with `larger:` and sort the JSON yourself:
+
+```bash
+cirrux email search "larger:5M" --limit 100 --json | jq -r '.data | sort_by(-.size_bytes)[] | "\(.size_bytes)\t\(.subject)"'
+```
+
 ## Common workflows
 
 **Show the latest inbox threads for the user's first mailbox:**
@@ -1039,4 +1058,4 @@ cirrux thread list "$mb" --label snoozed --json | jq -r '.data[] | "\(.snooze_un
 - When the user asks about "the latest email" or "this thread", resolve the UUID by listing first (e.g. `thread list --limit 1`) rather than assuming one.
 - For anything finding-by-content ("emails from X", "unread invoices", "that thread about the contract"), reach for `thread search` / `email search` before listing — search is faster than paginating `thread list`.
 - **Resolve the mailbox before searching.** When the user names a mailbox (an address, an alias, or any identifier in their request), run `cirrux mailbox list` first and pass `--mailbox-uuid <uuid>` on every subsequent search. Unscoped search across mailboxes the user can access wastes a call and returns noise. The only time to skip this is when the user explicitly asks across mailboxes ("anything unread anywhere from Alice").
-- Mutations available today: `email read` / `unread` / `flag` / `unflag`, the move verbs (`email archive` / `unarchive` / `trash` / `untrash` / `spam` / `unspam` / `move`), `email labels add` / `labels remove` for custom labels, the same verbs for whole conversations (`thread archive` / `unarchive` / `trash` / `untrash` / `spam` / `unspam` / `read` / `unread` / `flag` / `unflag` / `move`, `thread labels add` / `remove`), `mailbox labels create` / `update` / `delete` for managing the labels themselves, `mailbox addresses create` / `update` / `delete` for a mailbox's addresses (aliases), `mailbox filters create` / `update` / `delete` for server-side filter rules, `email snooze` / `unsnooze` and `thread snooze` / `unsnooze` for wake-ups, `draft create` / `draft update` / `draft delete` / `draft send` for drafts (both `create` and `send` accept `--remind-at`), and for Drive: `drive upload` / `replace` / `trash` / `delete` / `rename` / `move` for files, `drive folder create` / `get` / `rename` / `move` / `trash` / `delete` for folders, and `drive share create` / `get` / `revoke` for public links, `calendar events create` / `update` / `delete` for calendar events, `docs create` / `rename` / `trash` / `restore` for documents, and `docs replace` / `insert` / `delete-text` / `write` / `edit` for their content, `docs comments add` / `reply` / `edit` / `resolve` / `reopen` / `delete` for comments, `--suggest` on the content commands with `docs suggestions accept` / `reject` / `withdraw` for suggestions, `tasks create` / `update` / `complete` / `reopen` / `delete` for tasks and `tasks lists create` / `update` / `delete` for task lists, and `contacts create` / `update` / `delete` for contacts.
+- Mutations available today: `email read` / `unread` / `flag` / `unflag`, the move verbs (`email archive` / `unarchive` / `trash` / `untrash` / `spam` / `unspam` / `move`), `email delete` / `thread delete` to delete mail permanently, which can't be undone (a draft is refused, use `draft delete`), `email labels add` / `labels remove` for custom labels, the same verbs for whole conversations (`thread archive` / `unarchive` / `trash` / `untrash` / `spam` / `unspam` / `read` / `unread` / `flag` / `unflag` / `move`, `thread labels add` / `remove`), `mailbox labels create` / `update` / `delete` for managing the labels themselves, `mailbox addresses create` / `update` / `delete` for a mailbox's addresses (aliases), `mailbox filters create` / `update` / `delete` for server-side filter rules, `email snooze` / `unsnooze` and `thread snooze` / `unsnooze` for wake-ups, `draft create` / `draft update` / `draft delete` / `draft send` for drafts (both `create` and `send` accept `--remind-at`), and for Drive: `drive upload` / `replace` / `trash` / `delete` / `rename` / `move` for files, `drive folder create` / `get` / `rename` / `move` / `trash` / `delete` for folders, and `drive share create` / `get` / `revoke` for public links, `calendar events create` / `update` / `delete` for calendar events, `docs create` / `rename` / `trash` / `restore` for documents, and `docs replace` / `insert` / `delete-text` / `write` / `edit` for their content, `docs comments add` / `reply` / `edit` / `resolve` / `reopen` / `delete` for comments, `--suggest` on the content commands with `docs suggestions accept` / `reject` / `withdraw` for suggestions, `tasks create` / `update` / `complete` / `reopen` / `delete` for tasks and `tasks lists create` / `update` / `delete` for task lists, and `contacts create` / `update` / `delete` for contacts.

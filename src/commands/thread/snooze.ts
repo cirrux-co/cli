@@ -15,7 +15,10 @@ interface SnoozedThread {
   emails: { uuid: string }[]
 }
 
-export function threadSnoozedText(thread: SnoozedThread): string {
+export function threadSnoozedText(thread: SnoozedThread, action: 'snooze' | 'unsnooze'): string {
+  // Without email.read the API answers with only the thread's object and uuid.
+  if (!thread.emails) return `${action === 'snooze' ? 'Snoozed' : 'Snooze removed'}: ${thread.uuid}`
+
   const count = thread.emails.length
   const plural = count === 1 ? 'message' : 'messages'
 
@@ -43,7 +46,7 @@ export async function threadSnoozeCommand(uuid: string, options: SnoozeOptions):
 
     output(thread as unknown as Record<string, unknown>, {
       ...options,
-      text: () => threadSnoozedText(thread),
+      text: () => threadSnoozedText(thread, 'snooze'),
       quietValue: () => thread.uuid,
     })
   } catch (error) {
@@ -66,7 +69,7 @@ export async function threadUnsnoozeCommand(uuid: string, options: OutputOptions
 
     output(thread as unknown as Record<string, unknown>, {
       ...options,
-      text: () => threadSnoozedText(thread),
+      text: () => threadSnoozedText(thread, 'unsnooze'),
       quietValue: () => thread.uuid,
     })
   } catch (error) {

@@ -84,7 +84,8 @@ can sign it out on its own.
 Valid scopes: `user.profile`, `email.read`, `email.write`, `email.send`, `drive.read`, `drive.create`,
 `drive.update`, `drive.delete`, `calendar.read`, `calendar.write`, `tasks.read`, `tasks.write`,
 `contacts.read`, `contacts.write`, `docs.read`, `docs.comment`, `docs.write`. `cirrux whoami` shows what
-the current login holds.
+the current login holds. Without `email.read`, changing or sending mail prints only the uuid of what changed,
+and replying to or forwarding an email is refused.
 
 ### Using a workspace API key
 
@@ -166,6 +167,7 @@ cirrux draft create --mailbox-uuid <mailbox-uuid> --markdown body.md --to alice@
 
 # Sign with the mailbox's default signature, or another of its signatures (unsigned otherwise)
 cirrux mailbox signatures list <mailbox-uuid>
+cirrux mailbox signatures create <mailbox-uuid> --name Work --markdown signature.md
 cirrux draft create --mailbox-uuid <mailbox-uuid> --markdown body.md --to alice@example.com --signature default
 cirrux draft create --mailbox-uuid <mailbox-uuid> --markdown body.md --to alice@example.com --signature <signature-uuid>
 
@@ -180,7 +182,7 @@ cirrux draft delete <draft-uuid>
 
 Anything you pass explicitly (`--to`, `--cc`, `--subject`, `--from`) wins over what the server derives. `--reply-all`, `--forward`, `--from` and `--signature` only work with `--markdown`, and `--forward` can't be combined with `--in-reply-to`.
 
-A markdown draft is unsigned unless you pass `--signature`: `default` for the mailbox's default signature, or a uuid (`cirrux mailbox signatures list` shows them, the default marked). It goes below your text and above the quoted original of a reply, where the app puts it, so leave your own sign-off out of the body. Signatures are made and edited in the Cirrux mail app.
+A markdown draft is unsigned unless you pass `--signature`: `default` for the mailbox's default signature, or a uuid (`cirrux mailbox signatures list` shows them, the default marked). It goes below your text and above the quoted original of a reply, where the app puts it, so leave your own sign-off out of the body.
 
 `--attachment` and `--drive-file` attach files that are already in Cirrux: the server copies them, so nothing is downloaded, up to 25 MB a file and 35 MB together. To attach a file from your computer, `cirrux drive upload` it first.
 
@@ -251,6 +253,7 @@ cirrux calendar events create <calendar-uuid> --title "Offsite" --all-day --star
 cirrux calendar events update <calendar-uuid> <event-uuid> --location "Room 2"
 cirrux calendar events update <calendar-uuid> <uuid>_20260909T070000Z --title "Long standup"  # one occurrence
 cirrux calendar events delete <calendar-uuid> <event-uuid> --yes
+cirrux calendar events delete <calendar-uuid> <event-uuid> --yes --send-updates none  # no cancellation email
 cirrux calendar events rsvp <calendar-uuid> <event-uuid> --status accepted
 
 # Scheduling pages (booking links at book.cirrux.co/s/<slug>)
@@ -312,6 +315,8 @@ cirrux docs share create <document-uuid>
 | `cirrux mailbox get <mailbox-uuid>`                                   | Mailbox metadata                                                                                     |
 | `cirrux mailbox addresses list <mailbox-uuid>`                        | A mailbox's addresses (aliases): primary, deactivated and auto-created ones flagged                  |
 | `cirrux mailbox addresses create\|update\|delete ...`                  | Add an alias, `--deactivate`/`--activate` it or make it `--primary`, or remove it                    |
+| `cirrux mailbox signatures list <mailbox-uuid>`                       | A mailbox's signatures: uuid, default, mode, name (`--json` adds the `html`)                         |
+| `cirrux mailbox signatures create\|update\|delete ...`                 | Make one from `--markdown` or `--html` (a file, or `-` for stdin), change it or make it `--default`, or delete it |
 | `cirrux thread list <mailbox-uuid>`                                   | List threads in a mailbox (`--label`, `--limit`, `--cursor`)                                         |
 | `cirrux thread get <thread-uuid>`                                     | Thread with all non-deleted emails                                                                   |
 | `cirrux thread search <query>`                                        | Search threads across your mailboxes (`--mailbox-uuid`, `--label`, `--limit`, `--cursor`)            |
@@ -324,6 +329,7 @@ cirrux docs share create <document-uuid>
 | `cirrux email read <email-uuid>` / `cirrux email unread <email-uuid>` | Mark an email as read or unread                                                                      |
 | `cirrux email flag <email-uuid>` / `cirrux email unflag <email-uuid>` | Flag (star) or unflag an email                                                                       |
 | `cirrux email snooze <email-uuid> --until <when>`                     | Snooze an email until later (`--if-no-reply`); `cirrux email unsnooze` cancels                       |
+| `cirrux email delete <email-uuid>` / `cirrux thread delete <thread-uuid>` | Permanently delete an email or a thread, skipping the trash (`--yes` skips the prompt); drafts stay |
 | `cirrux draft create --mailbox-uuid <uuid>`                           | Create a draft from a MIME message (`--file`/stdin) or markdown (`--markdown` + headers); `--in-reply-to` links a reply, `--reply-all`, `--forward`, `--from`; `--signature` signs it; `--attachment`/`--drive-file` attach files by uuid |
 | `cirrux draft update <draft-uuid>`                                    | Change a draft's body (`--markdown`), subject or recipients; `--clear-cc`/`--clear-bcc` empty a list; `--add-attachment`/`--add-drive-file`/`--remove-attachment` |
 | `cirrux draft send <draft-uuid>`                                      | Send a draft immediately (needs the `email.send` scope); `--remind-at <when>` sets a follow-up reminder |
@@ -343,9 +349,9 @@ cirrux docs share create <document-uuid>
 | `cirrux drive share revoke <uuid> [--folder]`                         | Revoke the public link for a file or folder                                                          |
 | `cirrux calendar list`                                                | List calendars you can see (needs the `calendar.read` scope)                                         |
 | `cirrux calendar events list [calendar-uuid]`                         | Events in a window across every calendar, or one; recurring series expanded (`--query`, `--today`, `--on`, `--from`/`--to`, `--days`) |
-| `cirrux calendar events create <calendar-uuid>`                       | Create an event (`--title`, `--start`, `--end`, `--all-day`, `--recurrence`, `--attendee`)           |
+| `cirrux calendar events create <calendar-uuid>`                       | Create an event (`--title`, `--start`, `--end`, `--all-day`, `--recurrence`, `--attendee`). `--send-updates none` on any write emails nobody |
 | `cirrux calendar events update <calendar-uuid> <event-id>`            | Change an event, or one occurrence when given an occurrence ID from `events list`                    |
-| `cirrux calendar events delete <calendar-uuid> <event-id>`            | Delete an event, or cancel one occurrence. Emails guests a cancellation, so confirms unless `--yes`  |
+| `cirrux calendar events delete <calendar-uuid> <event-id>`            | Delete an event, or cancel one occurrence. Emails guests a cancellation (or, as a guest, declines to the organizer), so confirms unless `--yes` |
 | `cirrux calendar events rsvp <calendar-uuid> <event-id>`              | Answer an invitation (`--status accepted\|declined\|tentative`, `--comment`). Emails the organizer   |
 | `cirrux tasks list`                                                   | Tasks on every list or one, earliest due first (`--list`, `--status`, `--due-before`, `--cursor`)    |
 | `cirrux tasks create`                                                 | Add a task (`--list`, `--title`, `--notes`, `--due`, `--timezone`; needs the `tasks.write` scope)    |
@@ -385,7 +391,7 @@ cirrux docs share create <document-uuid>
 | `cirrux skill install` / `uninstall` / `print`                        | Connect coding agents to the bundled agent skill, remove it, or preview it                           |
 | `cirrux doctor`                                                       | Check the install, sign-in and each detected coding agent                                            |
 
-Search supports `from:`, `to:`, `cc:`, `bcc:`, `subject:`, `body:`, `is:read`/`is:unread`/`is:starred`/`is:unstarred`/`is:replied`, `has:attachment`, `in:inbox`/`in:sent`/`in:drafts`/`in:archive`/`in:trash`/`in:spam`/`in:snoozed`/`in:starred`, `label:<name>` (or `label:"Label name"`), `after:YYYY-MM-DD`, `before:YYYY-MM-DD`, bare terms for full-text, `"phrase match"`, `-` to negate a term or a group, uppercase `OR` between alternatives (`from:alice OR from:bob`) and `( )` to group (`(invoice OR receipt) has:attachment`). Terms are ANDed by default, and `OR` binds tighter than that AND, as in Gmail. Trash and spam are only searched when the query asks for them with `in:trash` or `in:spam`.
+Search supports `from:`, `to:`, `cc:`, `bcc:`, `subject:`, `body:`, `is:read`/`is:unread`/`is:starred`/`is:unstarred`/`is:replied`, `has:attachment`, `in:inbox`/`in:sent`/`in:drafts`/`in:archive`/`in:trash`/`in:spam`/`in:snoozed`/`in:starred`, `label:<name>` (or `label:"Label name"`), `after:YYYY-MM-DD`, `before:YYYY-MM-DD`, `larger:`/`smaller:` with a size (`larger:10M`, `smaller:500K`; K, M or G), bare terms for full-text, `"phrase match"`, `-` to negate a term or a group, uppercase `OR` between alternatives (`from:alice OR from:bob`) and `( )` to group (`(invoice OR receipt) has:attachment`). Terms are ANDed by default, and `OR` binds tighter than that AND, as in Gmail. Trash and spam are only searched when the query asks for them with `in:trash` or `in:spam`.
 
 Every data-producing command supports three output modes:
 

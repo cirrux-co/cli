@@ -3,12 +3,12 @@ import { ExitCode } from '../../../exit-codes.js'
 import { output, outputError, type OutputOptions } from '../../../output.js'
 import { type CalendarEvent, handleCalendarError, requireCredentials } from '../calendar-shared.js'
 import { buildEventBody, type EventBodyOptions } from './event-body.js'
-import { formatWrittenEvent } from './write-shared.js'
+import { formatWrittenEvent, sendUpdatesQuery } from './write-shared.js'
 
 export async function calendarEventsUpdateCommand(
   calendarUuid: string,
   eventId: string,
-  options: OutputOptions & EventBodyOptions,
+  options: OutputOptions & EventBodyOptions & { sendUpdates?: string },
 ): Promise<void> {
   requireCredentials(options)
 
@@ -16,10 +16,14 @@ export async function calendarEventsUpdateCommand(
   if (!built.ok) {
     outputError(built.message, { ...options, code: ExitCode.USAGE_ERROR, errorType: 'usage_error' })
   }
+  const sendUpdates = sendUpdatesQuery(options.sendUpdates)
+  if (!sendUpdates.ok) {
+    outputError(sendUpdates.message, { ...options, code: ExitCode.USAGE_ERROR, errorType: 'usage_error' })
+  }
 
   try {
     const event = await authedRequest<CalendarEvent>(
-      `public_api/v1/calendars/${encodeURIComponent(calendarUuid)}/events/${encodeURIComponent(eventId)}`,
+      `public_api/v1/calendars/${encodeURIComponent(calendarUuid)}/events/${encodeURIComponent(eventId)}${sendUpdates.query}`,
       { method: 'POST', body: built.body as unknown as Record<string, unknown> },
     )
 

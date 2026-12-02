@@ -3,6 +3,7 @@ import { basename } from 'node:path'
 import { classifyApiError } from '../../api-errors.js'
 import { authedRequest } from '../../api.js'
 import { ExitCode } from '../../exit-codes.js'
+import { formatSize } from '../../format-size.js'
 import { output, outputError, type OutputOptions } from '../../output.js'
 import {
   type DocumentContent,
@@ -48,12 +49,6 @@ function usage(message: string, options: OutputOptions, hint?: string): never {
 export function attachmentPlace(options: { after?: string; before?: string; at?: string }): Record<string, string> | string | null {
   if (options.after === undefined && options.before === undefined && options.at === undefined) return null
   return insertPlace(options)
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 export function formatAttachment(attachment: DocumentAttachment): string {

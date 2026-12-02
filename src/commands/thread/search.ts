@@ -35,6 +35,7 @@ interface Thread {
   mailbox_uuid: string
   last_email_received_at: string | null
   last_email_sent_at: string | null
+  size_bytes?: number
   emails: Email[]
 }
 

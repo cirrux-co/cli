@@ -1,5 +1,6 @@
 import { authedRequest } from '../../api.js'
 import { handleApiError } from '../../api-errors.js'
+import { formatSize } from '../../format-size.js'
 import { output, type OutputOptions } from '../../output.js'
 import { requireCredentials } from '../../session.js'
 
@@ -33,6 +34,7 @@ interface Thread {
   mailbox_uuid: string
   last_email_received_at: string | null
   last_email_sent_at: string | null
+  size_bytes?: number
   emails: Email[]
 }
 
@@ -92,9 +94,10 @@ export function formatThread(thread: Thread): string {
   const countStr = count > 1 ? ` (${count})` : ''
   const unreadStr = unread > 0 ? ` [${unread} unread]` : ''
   const dateStr = lastEmail ? formatDate(lastEmail.date) : ''
+  const sizeStr = thread.size_bytes === undefined ? '' : `  ${formatSize(thread.size_bytes)}`
 
   lines.push(`${thread.uuid}  ${subject}${countStr}${unreadStr}`)
-  lines.push(`  From: ${from}  ${dateStr}`)
+  lines.push(`  From: ${from}  ${dateStr}${sizeStr}`)
   if (labels) lines.push(`  Labels: ${labels}`)
 
   return lines.join('\n')

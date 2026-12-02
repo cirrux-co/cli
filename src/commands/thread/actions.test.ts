@@ -22,3 +22,8 @@ test('threadActionText names the thread and counts its messages', () => {
   expect(threadActionText(thread, 'Archived:')).toBe('Archived: abc\n  2 messages')
   expect(threadActionText({ ...thread, emails: [{ uuid: '1' }] }, 'Starred:')).toBe('Starred: abc\n  1 message')
 })
+
+test('threadActionText names only the thread when the API withholds it (no email.read)', () => {
+  const withheld = { object: 'thread', uuid: 'abc' } as unknown as Parameters<typeof threadActionText>[0]
+  expect(threadActionText(withheld, 'Archived:')).toBe('Archived: abc')
+})

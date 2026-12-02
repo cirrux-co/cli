@@ -5,6 +5,7 @@ import { ExitCode } from '../../exit-codes.js'
 import { FILE_REFERENCE_ERROR_RULES, fileReferences } from '../../file-references.js'
 import { applyReminder, type ReminderOptions } from './reminder.js'
 import { output, outputError, type OutputOptions } from '../../output.js'
+import { readStdin, readTextInput } from '../../text-input.js'
 import { type Draft, draftSummary, requireCredentials } from './draft-shared.js'
 
 export interface DraftCreateOptions extends OutputOptions, ReminderOptions {
@@ -146,28 +147,9 @@ export function buildDraftCreateBody(options: DraftCreateOptions, content: strin
   return body
 }
 
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = []
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.from(chunk))
-  }
-  return Buffer.concat(chunks).toString('utf8')
-}
-
 /** The --markdown body: the file at `path`, or stdin when `path` is `-`. */
 export async function readMarkdownInput(path: string, options: OutputOptions): Promise<string> {
-  if (path !== '-') return readFileSync(path, 'utf-8')
-
-  if (process.stdin.isTTY) {
-    outputError('--markdown - reads the body from stdin, but nothing was piped in.', {
-      ...options,
-      code: ExitCode.USAGE_ERROR,
-      hint: 'Pipe the markdown in, or pass a file path to --markdown.',
-      errorType: 'usage_error',
-    })
-  }
-
-  return readStdin()
+  return readTextInput(path, options, { flag: '--markdown', format: 'markdown' })
 }
 
 export async function readMimeInput(options: DraftCreateOptions): Promise<string> {

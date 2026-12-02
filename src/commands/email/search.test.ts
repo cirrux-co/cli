@@ -66,3 +66,8 @@ test('formatEmailSummary renders an email with no From: header', () => {
   const out = formatEmailSummary({ ...baseEmail, from: [] })
   expect(out).toContain('From: Unknown')
 })
+
+test('formatEmailSummary shows how much space the email takes, when the server says', () => {
+  expect(formatEmailSummary({ ...baseEmail, size_bytes: 15 * 1024 * 1024 })).toMatch(/From: Ada <ada@example\.com> .+ {2}15\.0 MB$/m)
+  expect(formatEmailSummary(baseEmail)).not.toMatch(/ (B|KB|MB|GB)$/m)
+})

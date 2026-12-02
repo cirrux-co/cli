@@ -48,6 +48,8 @@ export function threadLabelPath(threadUuid: string, identifier: string): string 
 }
 
 export function threadActionText(thread: ThreadResponse, prefix: string): string {
+  // Without email.read a change answers with only the thread's object and uuid.
+  if (!thread.emails) return `${prefix} ${thread.uuid}`
   const count = thread.emails.length
   return `${prefix} ${thread.uuid}\n  ${count} ${count === 1 ? 'message' : 'messages'}`
 }

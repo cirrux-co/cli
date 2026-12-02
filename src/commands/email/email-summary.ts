@@ -25,6 +25,8 @@ export interface Email {
 }
 
 export function summary(email: Email, action: string): string {
+  // Without email.read a change answers with only the email's object and uuid.
+  if (!email.from) return `${action} ${email.uuid}`
   const from = formatAddresses(email.from)
   const subject = email.subject || '(no subject)'
   return `${action} ${email.uuid}\n  ${subject}\n  From: ${from}`

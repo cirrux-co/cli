@@ -3,6 +3,7 @@ import { handleApiError } from '../../api-errors.js'
 import { buildMailSearchParams, SEARCH_ERROR_RULES, type MailSearchOptions } from '../search-shared.js'
 import { output, type OutputOptions } from '../../output.js'
 import { requireCredentials } from '../../session.js'
+import { formatSize } from '../../format-size.js'
 import { formatDate, formatSender } from '../thread/list.js'
 
 interface EmailAttachment {
@@ -27,6 +28,7 @@ interface Email {
   date: string
   labels: string[]
   attachments: EmailAttachment[]
+  size_bytes?: number
 }
 
 interface EmailSearchResponse {
@@ -44,10 +46,11 @@ export function formatEmailSummary(email: Email): string {
   const date = formatDate(email.date)
   const attachments = email.attachments?.length ? `  [${email.attachments.length} attachment${email.attachments.length === 1 ? '' : 's'}]` : ''
   const unread = email.read_at ? '' : '  [unread]'
+  const size = email.size_bytes === undefined ? '' : `  ${formatSize(email.size_bytes)}`
 
   const lines = [
     `${email.uuid}  ${subject}${unread}${attachments}`,
-    `  From: ${from}  ${date}`,
+    `  From: ${from}  ${date}${size}`,
   ]
   if (email.snippet) lines.push(`  ${email.snippet}`)
   return lines.join('\n')

@@ -31,3 +31,8 @@ test('a draft without Cc or Bcc is summarised, with its attachments and their uu
     ].join('\n'),
   )
 })
+
+test('a draft the API withholds (no email.read) is named by its uuid alone', () => {
+  const withheld = { object: 'draft', uuid: 'd-1' } as unknown as Draft
+  expect(draftSummary(withheld, 'Draft created')).toBe('Draft created: d-1')
+})

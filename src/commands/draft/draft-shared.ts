@@ -38,6 +38,8 @@ function addresses(list: NonNullable<Draft['cc']>): string {
 /** The human-readable summary of a draft, under a heading such as 'Draft created'. */
 export function draftSummary(draft: Draft, heading: string): string {
   const lines = [`${heading}: ${draft.uuid}`]
+  // Without email.read the API answers with only the draft's object and uuid.
+  if (!draft.from) return lines[0]
   if (draft.from.length > 0) lines.push(`  From: ${addresses(draft.from)}`)
   if (draft.subject) lines.push(`  Subject: ${draft.subject}`)
   if (draft.to.length > 0) lines.push(`  To: ${addresses(draft.to)}`)

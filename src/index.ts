@@ -26,7 +26,12 @@ import {
   mailboxAddressesListCommand,
   mailboxAddressesUpdateCommand,
 } from './commands/mailbox/addresses.js'
-import { mailboxSignaturesListCommand } from './commands/mailbox/signatures.js'
+import {
+  mailboxSignaturesCreateCommand,
+  mailboxSignaturesDeleteCommand,
+  mailboxSignaturesListCommand,
+  mailboxSignaturesUpdateCommand,
+} from './commands/mailbox/signatures.js'
 import { threadListCommand } from './commands/thread/list.js'
 import { threadGetCommand } from './commands/thread/get.js'
 import { threadSearchCommand } from './commands/thread/search.js'
@@ -52,6 +57,7 @@ import {
   emailUnspamCommand,
   emailMoveCommand,
 } from './commands/email/transitions.js'
+import { emailDeleteCommand } from './commands/email/delete.js'
 import { emailSnoozeCommand, emailUnsnoozeCommand } from './commands/email/snooze.js'
 import { threadSnoozeCommand, threadUnsnoozeCommand } from './commands/thread/snooze.js'
 import {
@@ -61,6 +67,7 @@ import {
   threadVerbCommand,
   type ThreadVerb,
 } from './commands/thread/actions.js'
+import { threadDeleteCommand } from './commands/thread/delete.js'
 import { collectAddress, draftCreateCommand } from './commands/draft/create.js'
 import { draftDeleteCommand } from './commands/draft/delete.js'
 import { draftSendCommand } from './commands/draft/send.js'
@@ -283,7 +290,7 @@ mailboxLabels
 
 const mailboxSignatures = mailbox
   .command('signatures')
-  .description('List the signatures of a mailbox (made and edited in the Cirrux web app)')
+  .description('Manage the signatures of a mailbox')
 
 mailboxSignatures
   .command('list')
@@ -301,6 +308,58 @@ Examples:
 Pass a uuid, or 'default' for the one marked default, to draft create --signature.`,
   )
   .action(mailboxSignaturesListCommand)
+
+mailboxSignatures
+  .command('create')
+  .description('Create a signature, from markdown or HTML')
+  .argument('<mailbox-uuid>', 'Mailbox UUID')
+  .requiredOption('--name <name>', 'Signature name, e.g. "Work"')
+  .option('--markdown <path>', 'Markdown file with the signature, or - for stdin (a rich signature, editable in the app; no images)')
+  .option('--html <path>', 'HTML file with the signature, or - for stdin (an HTML signature: for a logo, a table layout, colours)')
+  .option('--default', "Make it the mailbox's default signature (the first one always is)")
+  .option('--json', 'Output as JSON')
+  .option('--quiet', 'Output only the new signature UUID (for piping)')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  $ cirrux mailbox signatures create <mailbox-uuid> --name Work --markdown signature.md
+  $ printf 'Kind regards,  \\n**Rick**' | cirrux mailbox signatures create <mailbox-uuid> --name Short --markdown -
+  $ cirrux mailbox signatures create <mailbox-uuid> --name Branded --html signature.html --default`,
+  )
+  .action(mailboxSignaturesCreateCommand)
+
+mailboxSignatures
+  .command('update')
+  .description('Change a signature: its name, its content, or make it the default')
+  .argument('<mailbox-uuid>', 'Mailbox UUID')
+  .argument('<signature-uuid>', 'Signature UUID (from `cirrux mailbox signatures list`)')
+  .option('--name <name>', 'New name')
+  .option('--markdown <path>', 'Replace the content with this markdown file, or - for stdin (makes it a rich signature)')
+  .option('--html <path>', 'Replace the content with this HTML file, or - for stdin (makes it an HTML signature)')
+  .option('--default', "Make it the mailbox's default signature (the previous default stops being one)")
+  .option('--json', 'Output as JSON')
+  .option('--quiet', 'Output only the signature UUID (for piping)')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  $ cirrux mailbox signatures update <mailbox-uuid> <signature-uuid> --markdown signature.md
+  $ cirrux mailbox signatures update <mailbox-uuid> <signature-uuid> --default
+
+The default only moves: make another signature the default to change it.`,
+  )
+  .action(mailboxSignaturesUpdateCommand)
+
+mailboxSignatures
+  .command('delete')
+  .description('Delete a signature (drafts already signed keep it; the next one becomes the default)')
+  .argument('<mailbox-uuid>', 'Mailbox UUID')
+  .argument('<signature-uuid>', 'Signature UUID (from `cirrux mailbox signatures list`)')
+  .option('--json', 'Output as JSON')
+  .option('--quiet', 'Output only the deleted signature UUID (for piping)')
+  .addHelpText('after', '\nExample:\n  $ cirrux mailbox signatures delete <mailbox-uuid> <signature-uuid>')
+  .action(mailboxSignaturesDeleteCommand)
 
 const mailboxFilters = mailbox
   .command('filters')
@@ -559,6 +618,21 @@ for (const [verb, description] of threadVerbs) {
 }
 
 thread
+  .command('delete')
+  .description('Permanently delete every message in a thread except drafts, skipping the trash')
+  .argument('<uuid>', 'Thread UUID')
+  .option('--yes', 'Skip the confirmation prompt (required when not running in a terminal)')
+  .option('--json', 'Output as JSON')
+  .option('--quiet', 'Output only the deleted thread UUID (for piping)')
+  .addHelpText(
+    'after',
+    '\nThe thread goes with its messages unless it still holds a draft. This can\'t be undone, so it\n' +
+      'confirms first unless --yes is passed.\n' +
+      '\nExample:\n  $ cirrux thread delete <uuid> --yes',
+  )
+  .action(threadDeleteCommand)
+
+thread
   .command('move')
   .description('Move a thread\'s messages to a target label (system type or custom label); sent mail stays in Sent')
   .argument('<uuid>', 'Thread UUID')
@@ -690,6 +764,21 @@ email
   .action(emailUntrashCommand)
 
 email
+  .command('delete')
+  .description('Permanently delete an email, skipping the trash (drafts: `cirrux draft delete`)')
+  .argument('<uuid>', 'Email UUID')
+  .option('--yes', 'Skip the confirmation prompt (required when not running in a terminal)')
+  .option('--json', 'Output as JSON')
+  .option('--quiet', 'Output only the deleted email UUID (for piping)')
+  .addHelpText(
+    'after',
+    '\nThe email and its attachments leave every folder at once; it does not have to be in the trash.\n' +
+      'This can\'t be undone, so it confirms first unless --yes is passed.\n' +
+      '\nExample:\n  $ cirrux email delete <uuid> --yes',
+  )
+  .action(emailDeleteCommand)
+
+email
   .command('spam')
   .description('Mark an email as spam')
   .argument('<uuid>', 'Email UUID')
@@ -793,7 +882,7 @@ draft
   .option('--to <addr>', '`Name <addr>` or `addr` (repeatable, markdown mode only; a reply defaults to whoever you are replying to)', collectAddress, [])
   .option('--cc <addr>', '`Name <addr>` or `addr` (repeatable, markdown mode only)', collectAddress, [])
   .option('--bcc <addr>', '`Name <addr>` or `addr` (repeatable, markdown mode only)', collectAddress, [])
-  .option('--from <address>', "Address to send from, one of the mailbox's addresses (markdown mode only; defaults to the address a reply's original was sent to, else the mailbox's active address)")
+  .option('--from <address>', "Address to send from, one of the mailbox's addresses, one of those with a +tag, or an address set up under Send as in its settings (markdown mode only; defaults to the address a reply's original was sent to, else the mailbox's active address)")
   .option('--in-reply-to <email-uuid>', "Link this draft as a reply to an existing email (--mailbox-uuid must be that email's mailbox)")
   .option('--reply-all', 'Reply to everyone on the original: derive To and Cc, minus your own addresses (markdown mode only, needs --in-reply-to)')
   .option('--forward <email-uuid>', 'Forward this email: your markdown, then the forwarded message and its attachments (markdown mode only)')
@@ -974,6 +1063,7 @@ calendarEvents
   .option('--transparency <value>', 'Busy or free: opaque | transparent')
   .option('--recurrence <rrule>', 'Repeat rule, e.g. "FREQ=WEEKLY;BYDAY=WE"')
   .option('--attendee <email...>', 'Guest, as an email or "Name <email>". Guests are emailed an invite')
+  .option('--send-updates <value>', 'Email guests about it: all (default) | none')
   .option('--json', 'Output as JSON')
   .option('--quiet', 'Output only the new event ID (for piping)')
   .addHelpText(
@@ -1007,6 +1097,7 @@ calendarEvents
   .option('--transparency <value>', 'Busy or free: opaque | transparent')
   .option('--recurrence <rrule>', 'Repeat rule. Pass "" to stop it repeating')
   .option('--attendee <email...>', 'Replace the whole guest list with these people')
+  .option('--send-updates <value>', 'Email guests about it: all (default) | none')
   .option('--json', 'Output as JSON')
   .option('--quiet', 'Output only the event ID (for piping)')
   .addHelpText(
@@ -1029,6 +1120,7 @@ calendarEvents
   )
   .requiredOption('--status <status>', 'Your answer: accepted | declined | tentative')
   .option('--comment <text>', 'A short note to the organizer, sent with your answer')
+  .option('--send-updates <value>', 'Email the organizer your answer: all (default) | none')
   .option('--json', 'Output as JSON')
   .option('--quiet', 'Output only the event ID (for piping)')
   .addHelpText(
@@ -1053,11 +1145,14 @@ calendarEvents
     'Event UUID for the whole event, or an occurrence ID from `events list` for just that one',
   )
   .option('--yes', 'Skip the confirmation prompt (required when not running in a terminal)')
+  .option('--send-updates <value>', 'Email guests about it: all (default) | none')
   .option('--json', 'Output as JSON')
   .option('--quiet', 'Output only the deleted event ID (for piping)')
   .addHelpText(
     'after',
-    '\nGuests are emailed a cancellation, so this confirms first unless --yes is passed.\n' +
+    '\nOn an event you organize, guests are emailed a cancellation. On one you were invited to,\n' +
+      'your copy is removed and the organizer is told you declined. --send-updates none emails\n' +
+      'nobody. Either way this confirms first unless --yes is passed.\n' +
       '\nExamples:\n' +
       '  $ cirrux calendar events delete <calendar-uuid> <event-uuid> --yes\n' +
       '  $ cirrux calendar events delete <calendar-uuid> <uuid>_20260909T070000Z --yes',
