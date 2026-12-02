@@ -10,6 +10,7 @@ export const LOGIN_SCOPES = [
   'drive.create',
   'drive.update',
   'drive.delete',
+  'drive.share',
   'calendar.read',
   'calendar.write',
   'tasks.read',
@@ -19,6 +20,7 @@ export const LOGIN_SCOPES = [
   'docs.read',
   'docs.comment',
   'docs.write',
+  'docs.share',
 ] as const
 
 export class InvalidLoginScopesError extends Error {

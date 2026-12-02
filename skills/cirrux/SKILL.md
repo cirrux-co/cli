@@ -464,7 +464,7 @@ cirrux drive share get <file-uuid>                  # show grants + public link 
 cirrux drive share revoke <file-uuid>               # revoke the public link (--folder for a folder)
 ```
 
-`cirrux drive share create` returns the public URL (`drive.cirrux.co/s/<token>`). The link's `status` starts as `pending` while Cirrux prepares the link. Use `--folder` on any `share` command to target a folder instead of a file. Revoking the link (or deleting the file/folder) invalidates the link immediately.
+`cirrux drive share create` returns the public URL (`drive.cirrux.co/s/<token>`). The link's `status` starts as `pending` while Cirrux prepares the link. Use `--folder` on any `share` command to target a folder instead of a file. Revoking the link (or deleting the file/folder) invalidates the link immediately. Creating and revoking need the `drive.share` scope; a login from before it existed fails with exit code `4`: run `cirrux logout && cirrux login`.
 
 **Finding a file: `cirrux drive search`.** It searches **names** (not what is inside files) across everything the user can see, their own Drive and what is shared with them, in one list ranked by how well the name matches, then newest first. Cirrux Docs documents are found by their title too, so this is also how to find a document without its link. Each line is `uuid`, name (folders with a trailing `/`, a document by its title), where it sits (`My Drive / Clients / Acme` or `Shared with me / ...`) and its **link in the Drive app** (for a document, in Docs; read it with `cirrux docs read <uuid>`). In `--json` a document is `"object": "document"` with a `title` rather than a `name`. When the user asks for a link to a file, that URL is the answer: it opens the file for anyone it is shared with and lets anyone else request access. `drive get` prints the same link last, and `--json` carries it as `url`. Every word must appear in the name, in any order, and part of a word is enough (`budg` finds `Budget 2026.xlsx`); case and accents don't matter. It uses the same query language as mail search (`OR`, brackets, `-`, quoted phrases), with Drive's own operators:
 
@@ -701,7 +701,7 @@ cirrux docs share get <uuid-or-link>              # its grants and public link (
 cirrux docs share revoke <uuid-or-link>           # the URL stops working; creating another gives a new one
 ```
 
-**A public link only when the user asks for one.** It lets anyone with the URL read the document without signing in: the text as it is when they open it, without comments or pending suggestions, and everything typed afterwards too. Never create one to share a document with a person; share it with them in the Docs app instead. It works like `drive share`: one link per document (a second is `409 public_link_exists`, exit `5`), `pending` until it is ready a moment later. It needs the owner or manager role, and a paid workspace (`402 subscription_required`, exit `2`).
+**A public link only when the user asks for one.** It lets anyone with the URL read the document without signing in: the text as it is when they open it, without comments or pending suggestions, and everything typed afterwards too. Never create one to share a document with a person; share it with them in the Docs app instead. It works like `drive share`: one link per document (a second is `409 public_link_exists`, exit `5`), `pending` until it is ready a moment later. It needs the owner or manager role, a paid workspace (`402 subscription_required`, exit `2`), and the `docs.share` scope (a login from before it fails with exit `4`: `cirrux logout && cirrux login`).
 
 **Every command that takes a document accepts its link.** Users paste `https://docs.cirrux.co/d/<uuid>` links; pass the link as-is rather than extracting the uuid yourself.
 
@@ -767,7 +767,7 @@ With `--json` you get `revision`, `markdown` and `threads` (each with `uuid`, `k
 
 A refusal exits `4` with the reason. An untitled document has a null `title` in `--json` and shows as "Untitled document" in text.
 
-Reads need the `docs.read` scope and writes `docs.write`. A session created before those scopes existed fails with exit code `4` and a hint: run `cirrux logout && cirrux login` to re-grant.
+Reads need the `docs.read` scope, writes `docs.write`, and public links `docs.share`. A session created before those scopes existed fails with exit code `4` and a hint: run `cirrux logout && cirrux login` to re-grant.
 
 ## Search
 

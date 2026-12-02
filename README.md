@@ -82,8 +82,9 @@ cannot touch your existing backups. Each login is listed under Settings, Securit
 can sign it out on its own.
 
 Valid scopes: `user.profile`, `email.read`, `email.write`, `email.send`, `drive.read`, `drive.create`,
-`drive.update`, `drive.delete`, `calendar.read`, `calendar.write`, `tasks.read`, `tasks.write`,
-`contacts.read`, `contacts.write`, `docs.read`, `docs.comment`, `docs.write`. `cirrux whoami` shows what
+`drive.update`, `drive.delete`, `drive.share`, `calendar.read`, `calendar.write`, `tasks.read`, `tasks.write`,
+`contacts.read`, `contacts.write`, `docs.read`, `docs.comment`, `docs.write`, `docs.share`. Creating or revoking
+a public link needs `drive.share` (Drive) or `docs.share` (Docs). `cirrux whoami` shows what
 the current login holds. Without `email.read`, changing or sending mail prints only the uuid of what changed,
 and replying to or forwarding an email is refused.
 
