@@ -20,6 +20,7 @@ const baseEmail = {
 const baseThread = {
   object: 'thread',
   uuid: 'thread-uuid-1',
+  url: 'https://mail.cirrux.co/thread/thread-uuid-1',
   mailbox_uuid: 'mb1',
   last_email_received_at: null,
   last_email_sent_at: null,
@@ -58,7 +59,7 @@ test('formatEmailLine falls back to "(no subject)" when subject is empty', () =>
 test('formatThreadDetail renders the thread header with the email count', () => {
   const out = formatThreadDetail(baseThread)
   expect(out).toContain('Thread: thread-uuid-1')
-  expect(out).toContain('(1 email)')
+  expect(out).toContain('(1 email)\n  https://mail.cirrux.co/thread/thread-uuid-1\n')
 })
 
 test('formatThreadDetail renders every email in the thread', () => {

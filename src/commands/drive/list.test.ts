@@ -46,3 +46,17 @@ test('formatDriveList reports an empty listing', () => {
   expect(text).toBe('No folders or files here.')
   expect(quietValue).toBe('')
 })
+
+test('formatDriveList shows the cursor of the next page', () => {
+  const { text, quietValue } = formatDriveList({
+    object: 'list',
+    folder_uuid: null,
+    has_more: true,
+    next_cursor: 'abc',
+    folders: [folder],
+    files: [],
+  })
+
+  expect(text).toContain('cursor: abc')
+  expect(quietValue).toBe('f-1')
+})

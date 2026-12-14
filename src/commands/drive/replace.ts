@@ -2,6 +2,7 @@ import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { authedRequest, authedRequestVoid, putToPresignedUrl } from '../../api.js'
 import { ExitCode } from '../../exit-codes.js'
 import { output, outputError, type OutputOptions } from '../../output.js'
+import { contentModifiedAt } from './content-date.js'
 import { buildAad, buildHeader, decodeDataKey, encryptChunk, packChunk, randomIv } from './crypto.js'
 import { DRIVE_MAX_BYTES, type DriveFile, handleDriveError, requireCredentials } from './drive-shared.js'
 
@@ -37,8 +38,11 @@ export async function driveReplaceCommand(uuid: string, options: ReplaceOptions)
   }
 
   let size: number
+  let modifiedAt: string | undefined
   try {
-    size = statSync(options.file).size
+    const stats = statSync(options.file)
+    size = stats.size
+    modifiedAt = contentModifiedAt(stats)
   } catch (error) {
     return outputError(`Cannot read file '${options.file}': ${error instanceof Error ? error.message : String(error)}`, {
       ...options,
@@ -64,7 +68,7 @@ export async function driveReplaceCommand(uuid: string, options: ReplaceOptions)
   }
 
   try {
-    const file = await replaceFile({ uuid, path: options.file, contentType: options.contentType, size, options })
+    const file = await replaceFile({ uuid, path: options.file, contentType: options.contentType, size, modifiedAt, options })
     output(file as unknown as Record<string, unknown>, {
       ...options,
       text: () => `Replaced ${file.name} (${file.uuid})`,
@@ -87,11 +91,12 @@ async function replaceFile(args: {
   path: string
   contentType: string | undefined
   size: number
+  modifiedAt: string | undefined
   options: ReplaceOptions
 }): Promise<DriveFile> {
-  const { uuid, path, contentType, size, options } = args
+  const { uuid, path, contentType, size, modifiedAt, options } = args
 
-  const body: Record<string, unknown> = { plaintext_size_bytes: size }
+  const body: Record<string, unknown> = { plaintext_size_bytes: size, content_modified_at: modifiedAt }
   if (contentType) body.content_type = contentType
 
   const init = await authedRequest<ReplaceInit>(`public_api/v1/drive/files/${encodeURIComponent(uuid)}/replace`, {

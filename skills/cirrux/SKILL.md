@@ -42,7 +42,7 @@ cirrux --api-key cxk_... thread list <mailbox-uuid>   # just this command
 - **While a key is given, every command uses it**, even when the CLI is also logged in. `login` and `logout` still work on the stored login and say so when `CIRRUX_API_KEY` is set. Unset it (and leave out `--api-key`) to go back to the login.
 - **A key reaches mail only**: the `mailbox`, `thread`, `email`, `draft` and `attachment` commands, within the mailboxes it was issued for (any other mailbox is not found, exit `3`). It is a workspace's credential, not a person's, so everything else refuses it before reaching the API, with exit `4` and type `api_key_unsupported`: Drive, calendar, tasks, contacts, docs, `feedback`, and adding, changing or deleting a mailbox's addresses (`mailbox addresses list` works). Don't retry those with the key: tell the user they need `cirrux login` (and the key unset).
 - **A missing permission** (sending without Send mail, say) exits `4` with type `insufficient_scope` and names the scope. A key's permissions are set when it is issued, so the fix is a new key, never `cirrux login`.
-- **Without `email.read`, mail stays unread.** A change to an email, thread or draft (and a send) answers with only its `object` and `uuid`, and replying to or forwarding an email needs `email.read` too.
+- **Without `email.read`, mail stays unread.** A change to an email, thread or draft (and a send) answers with only its `object` and `uuid` (and a thread's or draft's `url`), and replying to or forwarding an email needs `email.read` too.
 - **A rejected key** (revoked or mistyped) exits `4` with type `auth_required`; a value that doesn't start with `cxk_` exits `4` with type `invalid_api_key`. Neither is fixed by logging in. Each message names where the key came from (`--api-key` or `CIRRUX_API_KEY`).
 - `whoami` shows the key's workspace only when the key has the Workspace permission; without it, it still answers and says so. `whoami --json` carries `"auth": "api_key"` with `"api_key_source"` (and `"auth": "login"` for a login).
 
@@ -215,7 +215,7 @@ cirrux mailbox filters delete <mailbox-uuid> <filter-uuid>
 - `{"type":"dateafter"|"datebefore","field":"received_at"|"created_at","value":"<ISO date>"}`
 - `{"type":"flag","field":"seen"|"answered"|"flagged"|"deleted","value":true|false}`
 - `{"type":"all"}` — matches every message
-- `{"type":"hasattachment"|"isreply"|"fromcontact","value":true|false}`
+- `{"type":"hasattachment"|"isreply"|"isnewsletter"|"fromcontact","value":true|false}`
 - `{"type":"sizegreaterthan"|"sizelessthan","bytes":<int>}`
 - `{"type":"fromcontactgroup","contact_group_uuid":"..."}`
 
@@ -250,7 +250,7 @@ cirrux thread list <mailbox-uuid>                  # list threads in a mailbox
 cirrux thread list <mailbox-uuid> --label inbox    # filter by label (inbox, sent, draft, junk, archive, trash, snoozed, or a label UUID; "drafts"/"spam" also accepted)
 cirrux thread list <mailbox-uuid> --limit 50       # 1-100 (default 25)
 cirrux thread list <mailbox-uuid> --cursor <cur>   # pagination (cursor is in the previous response)
-cirrux thread get <thread-uuid>                    # thread with all non-deleted emails (uuid, from, subject, labels, attachment counts)
+cirrux thread get <thread-uuid>                    # thread with its link in the mail app and all non-deleted emails (uuid, from, subject, labels, attachment counts)
 cirrux thread search "<query>" --mailbox-uuid <uuid>  # search threads in one mailbox (preferred — see Search section)
 cirrux thread search "<query>"                         # cross-mailbox search (use only when the user hasn't narrowed to one)
 cirrux thread snooze <thread-uuid> --until "monday"    # snooze the whole conversation until Monday 9am
@@ -403,7 +403,9 @@ A signature you ask for has to be there: one not in this mailbox, or `default` w
 
 **Attachments on outgoing mail.** Attach files that are already in Cirrux by uuid: `--attachment <attachment-uuid>` for an attachment of any email the user can read (`cirrux email get <email-uuid> --json` lists them), `--drive-file <file-uuid>` for a Drive file (`cirrux drive search` finds it). Both are repeatable and work in either mode. The server copies the files, so nothing is downloaded or re-uploaded and their size doesn't matter, up to 25 MB a file and 35 MB for all of a draft's attachments together. **Never download an attachment just to put it in a MIME message: name it instead.** A file that is only on this computer goes into Drive first (`cirrux drive upload --file`), then onto the draft with `--drive-file`. Every file is checked before anything is written, so a draft is either created with all of them or not at all: a missing one is 404 `attachment_not_found` / `drive_file_not_found` (exit `3`), and one that can't be used is a 422 saying why (`not_uploaded`, `infected`, `missing_object`, `trashed`, `too_large`; exit `2`). A Drive file needs the `drive.read` scope as well. The response lists the draft's `attachments`, each with its `uuid`. Building a full MIME message with base64 parts (`--file` / stdin) still works, but only for a file that exists nowhere in Cirrux.
 
-Supply `--in-reply-to <email-uuid>` (in either mode) to link the draft to a parent email. In MIME mode you write the `To:` and `Subject: Re: ...` headers yourself; in markdown mode the server derives them (see above). The draft joins the parent's thread, so `--mailbox-uuid` must be the parent's mailbox (read it with `cirrux email get <email-uuid> --json | jq -r .mailbox_uuid`); any other mailbox is rejected with 422 (`mailbox_mismatch`) and the error names the right one. The response is the new draft (uuid, headers, body_html, body_text, labels include `draft`).
+Supply `--in-reply-to <email-uuid>` (in either mode) to link the draft to a parent email. In MIME mode you write the `To:` and `Subject: Re: ...` headers yourself; in markdown mode the server derives them (see above). The draft joins the parent's thread, so `--mailbox-uuid` must be the parent's mailbox (read it with `cirrux email get <email-uuid> --json | jq -r .mailbox_uuid`); any other mailbox is rejected with 422 (`mailbox_mismatch`) and the error names the right one. The response is the new draft (uuid, url, headers, body_html, body_text, labels include `draft`).
+
+**Give the user the draft's link.** `draft create` and `draft update` print it last, and `--json` carries it as `url` (`https://mail.cirrux.co/compose/<draft-uuid>`): it opens the draft in the mail app, where the user can check it, finish it or send it. Hand it over whenever you made or changed a draft, so they don't have to look for it. A thread has a `url` too (`thread get`, `thread list --json`); an email has none, so link to its thread.
 
 **Updating a draft.** `draft update <draft-uuid>` changes a draft in place, so there is no need to delete and recreate it to fix a typo or add a recipient. Only the flags you pass change; everything else stays as it was. `--to`, `--cc` and `--bcc` each replace that whole list (pass every address you want to keep), and `--clear-cc` / `--clear-bcc` empty one (combining `--cc` with `--clear-cc` is a usage error). `--subject` sets the subject. `--markdown <path>` (or `-` for stdin) replaces the part of the body the author wrote and keeps the signature and the quoted original of a reply or the forwarded message below it. `--add-attachment` and `--add-drive-file` attach more files (as on `draft create`) and keep the ones already there, so adding a file to a forward never drops the forwarded attachments; `--remove-attachment <attachment-uuid>` takes one of the draft's own attachments off (any other uuid is 422 `invalid_value`). Passing no flag at all is a usage error (exit `2`). The response is the updated draft, the same shape as `draft create` returns. A draft that is scheduled to send, or is being sent, can't be updated: 422 `already_scheduled` (exit `5`), so cancel the scheduled send in the app first. Updating an email that isn't a draft returns 422 `not_a_draft` (exit `2`), and a bad address 422 `invalid_value`.
 
@@ -434,6 +436,7 @@ cirrux drive search "acme contract"                # find files, folders and doc
 cirrux drive search "contract type:pdf" --folder <folder-uuid>   # only under one folder (and its subfolders)
 cirrux drive list                                  # list folders + files at the root
 cirrux drive list <folder-uuid>                    # list folders + files inside one folder (single level)
+cirrux drive list <folder-uuid> --limit 200        # folders, then files, oldest first; 250 a page by default (max 1000), next page with --cursor
 cirrux drive get <file-uuid>                        # file metadata (name, content-type, size, upload_status, url)
 cirrux drive download <file-uuid> > file            # raw bytes to stdout
 cirrux drive download <file-uuid> --output file     # stream to a path (best for large files)

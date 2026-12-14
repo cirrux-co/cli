@@ -370,7 +370,7 @@ const conditionAstHelp =
   'contains/equals ({"field","value"}; contains fields: from,to,cc,bcc,subject,body,message_id,text; ' +
   'equals fields: from,to,cc,bcc,subject,body), dateafter/datebefore ({"field":"received_at"|"created_at","value":"<date>"}), ' +
   'flag ({"field":"seen"|"answered"|"flagged"|"deleted","value":<bool>}), all, ' +
-  'hasattachment/isreply/fromcontact ({"value":<bool>}), sizegreaterthan/sizelessthan ({"bytes":<int>}), ' +
+  'hasattachment/isreply/isnewsletter/fromcontact ({"value":<bool>}), sizegreaterthan/sizelessthan ({"bytes":<int>}), ' +
   'fromcontactgroup ({"contact_group_uuid":"..."}).\n' +
   'action types: add_label ({"label_uuid"}), skip_inbox, mark_read (opt value), flag (opt value), ' +
   'archive, auto_archive, delete, destroy, forward ({"forwarding_address_uuid"}), never_mark_as_spam.\n' +
@@ -2016,6 +2016,8 @@ drive
   .command('list')
   .description('List folders and files in a folder (or the root)')
   .argument('[folder-uuid]', 'Folder UUID to list (omit for the root)')
+  .option('--limit <n>', 'Folders and files per page (default 250, max 1000)')
+  .option('--cursor <cursor>', 'Pagination cursor from a previous page')
   .option('--json', 'Output as JSON')
   .option('--quiet', 'Output only folder/file UUIDs, one per line (for piping)')
   .action(driveListCommand)

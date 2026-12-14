@@ -4,6 +4,7 @@ import { type Draft, draftSummary } from './draft-shared.js'
 const draft: Draft = {
   object: 'draft',
   uuid: 'd-1',
+  url: 'https://mail.cirrux.co/compose/d-1',
   mailbox_uuid: 'mb-1',
   thread_uuid: 't-1',
   in_reply_to_email_uuid: null,
@@ -28,11 +29,12 @@ test('a draft without Cc or Bcc is summarised, with its attachments and their uu
       '  Subject: Contract',
       '  To: jan@example.com',
       '  Attachment: contract.pdf (att-1)',
+      '  https://mail.cirrux.co/compose/d-1',
     ].join('\n'),
   )
 })
 
-test('a draft the API withholds (no email.read) is named by its uuid alone', () => {
-  const withheld = { object: 'draft', uuid: 'd-1' } as unknown as Draft
-  expect(draftSummary(withheld, 'Draft created')).toBe('Draft created: d-1')
+test('a draft the API withholds (no email.read) is named by its uuid and link', () => {
+  const withheld = { object: 'draft', uuid: 'd-1', url: draft.url } as unknown as Draft
+  expect(draftSummary(withheld, 'Draft created')).toBe('Draft created: d-1\n  https://mail.cirrux.co/compose/d-1')
 })

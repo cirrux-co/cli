@@ -211,6 +211,7 @@ The same `--remind-at` / `--remind-if-no-reply` pair works on `draft create` and
 # List the root, then list a folder
 cirrux drive list
 cirrux drive list <folder-uuid>
+cirrux drive list <folder-uuid> --limit 200
 
 # Find files and folders by name (same operators as mail search, plus type:, owner:, is:shared)
 cirrux drive search "acme contract"

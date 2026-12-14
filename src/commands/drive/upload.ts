@@ -5,6 +5,7 @@ import { handleApiError } from '../../api-errors.js'
 import { ExitCode } from '../../exit-codes.js'
 import { FILE_REFERENCE_ERROR_RULES } from '../../file-references.js'
 import { output, outputError, type OutputOptions } from '../../output.js'
+import { contentModifiedAt } from './content-date.js'
 import {
   buildAad,
   buildHeader,
@@ -64,8 +65,11 @@ export async function driveUploadCommand(
   }
 
   let size: number
+  let modifiedAt: string | undefined
   try {
-    size = statSync(options.file).size
+    const stats = statSync(options.file)
+    size = stats.size
+    modifiedAt = contentModifiedAt(stats)
   } catch (error) {
     return outputError(`Cannot read file '${options.file}': ${error instanceof Error ? error.message : String(error)}`, {
       ...options,
@@ -86,7 +90,7 @@ export async function driveUploadCommand(
   const contentType = options.contentType ?? 'application/octet-stream'
 
   try {
-    const file = await uploadFile({ path: options.file, folderUuid, name, contentType, size, options })
+    const file = await uploadFile({ path: options.file, folderUuid, name, contentType, size, modifiedAt, options })
     output(file as unknown as Record<string, unknown>, {
       ...options,
       text: () => `Uploaded ${file.name} (${file.uuid})`,
@@ -146,10 +150,26 @@ export function emptyUploadRequest(args: {
   folderUuid: string | undefined
   name: string
   contentType: string
-}): { path: string; body: { folder_uuid: string | undefined; name: string; content_type: string; data: string } } {
+  modifiedAt: string | undefined
+}): {
+  path: string
+  body: {
+    folder_uuid: string | undefined
+    name: string
+    content_type: string
+    content_modified_at: string | undefined
+    data: string
+  }
+} {
   return {
     path: 'public_api/v1/drive/files',
-    body: { folder_uuid: args.folderUuid, name: args.name, content_type: args.contentType, data: '' },
+    body: {
+      folder_uuid: args.folderUuid,
+      name: args.name,
+      content_type: args.contentType,
+      content_modified_at: args.modifiedAt,
+      data: '',
+    },
   }
 }
 
@@ -166,21 +186,28 @@ async function uploadFile(args: {
   name: string
   contentType: string
   size: number
+  modifiedAt: string | undefined
   options: UploadOptions
 }): Promise<DriveFile> {
-  const { path, folderUuid, name, contentType, size, options } = args
+  const { path, folderUuid, name, contentType, size, modifiedAt, options } = args
 
   // A 0-byte file has no chunks to encrypt and PUT, and S3 multipart can't
   // complete with zero parts. The simple server-side route handles it in one
   // call and returns the finished file directly.
   if (size === 0) {
-    const { path: emptyPath, body } = emptyUploadRequest({ folderUuid, name, contentType })
+    const { path: emptyPath, body } = emptyUploadRequest({ folderUuid, name, contentType, modifiedAt })
     return await authedRequest<DriveFile>(emptyPath, { method: 'POST', body })
   }
 
   const init = await authedRequest<UploadInit>('public_api/v1/drive/uploads', {
     method: 'POST',
-    body: { folder_uuid: folderUuid, name, content_type: contentType, plaintext_size_bytes: size },
+    body: {
+      folder_uuid: folderUuid,
+      name,
+      content_type: contentType,
+      plaintext_size_bytes: size,
+      content_modified_at: modifiedAt,
+    },
   })
 
   try {

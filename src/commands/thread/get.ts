@@ -31,6 +31,8 @@ interface Email {
 interface Thread {
   object: string
   uuid: string
+  /** Opens the thread in the mail app. */
+  url?: string
   mailbox_uuid: string
   last_email_received_at: string | null
   last_email_sent_at: string | null
@@ -54,7 +56,8 @@ export function formatEmailLine(email: Email): string {
 }
 
 export function formatThreadDetail(thread: Thread): string {
-  const header = `Thread: ${thread.uuid}  (${thread.emails.length} email${thread.emails.length === 1 ? '' : 's'})`
+  const title = `Thread: ${thread.uuid}  (${thread.emails.length} email${thread.emails.length === 1 ? '' : 's'})`
+  const header = thread.url ? `${title}\n  ${thread.url}` : title
   const body = thread.emails.map(formatEmailLine).join('\n\n')
   return body.length > 0 ? `${header}\n\n${body}` : `${header}\n\n  (no emails)`
 }

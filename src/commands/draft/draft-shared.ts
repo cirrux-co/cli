@@ -9,6 +9,8 @@ export interface DraftAttachment {
 export interface Draft {
   object: 'draft'
   uuid: string
+  /** Opens the draft in the mail app. */
+  url?: string
   mailbox_uuid: string
   thread_uuid: string
   in_reply_to_email_uuid: string | null
@@ -38,8 +40,9 @@ function addresses(list: NonNullable<Draft['cc']>): string {
 /** The human-readable summary of a draft, under a heading such as 'Draft created'. */
 export function draftSummary(draft: Draft, heading: string): string {
   const lines = [`${heading}: ${draft.uuid}`]
-  // Without email.read the API answers with only the draft's object and uuid.
-  if (!draft.from) return lines[0]
+  const link = draft.url ? [`  ${draft.url}`] : []
+  // Without email.read the API answers with only the draft's object, uuid and url.
+  if (!draft.from) return [...lines, ...link].join('\n')
   if (draft.from.length > 0) lines.push(`  From: ${addresses(draft.from)}`)
   if (draft.subject) lines.push(`  Subject: ${draft.subject}`)
   if (draft.to.length > 0) lines.push(`  To: ${addresses(draft.to)}`)
@@ -51,5 +54,5 @@ export function draftSummary(draft: Draft, heading: string): string {
   for (const attachment of draft.attachments ?? []) {
     lines.push(`  Attachment: ${attachment.filename ?? 'attachment'} (${attachment.uuid})`)
   }
-  return lines.join('\n')
+  return [...lines, ...link].join('\n')
 }
