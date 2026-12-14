@@ -4,13 +4,14 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import skillContent from '../skills/cirrux/SKILL.md'
 import { AGENTS, type Agent } from './agents.js'
 import { CLI_VERSION } from './version.js'
@@ -42,22 +43,59 @@ export function sharedSkillDir(root: string): string {
 
 /** Where `agent` needs its own link to the shared skill, or null when it reads the shared one. */
 export function agentSkillDir(root: string, agent: Agent): string | null {
-  return agent.skillLinkDir ? join(root, ...agent.skillLinkDir) : null
+  if (!agent.skillLinkDir) return null
+  const dir = join(root, ...agent.skillLinkDir)
+  // The agent's skills folder can itself be a link to the shared one.
+  return physicalLocation(dir) === physicalLocation(sharedSkillDir(root)) ? null : dir
+}
+
+/**
+ * Where `path` really sits, after following every symlink on the way to it but
+ * not `path` itself. The OS resolves a relative link from there, so comparing
+ * or building links from the path as written goes wrong when, say,
+ * `~/.claude/skills` points into a dotfiles repo.
+ */
+function physicalLocation(path: string): string {
+  return join(physicalFolder(dirname(path)), basename(path))
+}
+
+// The folder may not exist yet: resolve the part that does.
+function physicalFolder(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    const parent = dirname(path)
+    return parent === path ? path : join(physicalFolder(parent), basename(path))
+  }
 }
 
 // Relative, so the link survives a moved or differently mounted home directory.
 function linkTarget(root: string, linkDir: string): string {
-  return relative(dirname(linkDir), sharedSkillDir(root))
+  return relative(dirname(physicalLocation(linkDir)), physicalLocation(sharedSkillDir(root)))
 }
 
-export function inspectSkillDir(dir: string, expectedLinkTarget?: string): SkillState {
+function leadsToSharedSkill(root: string, link: string): boolean {
+  const destination = resolve(dirname(physicalLocation(link)), readlinkSync(link))
+  return physicalLocation(destination) === physicalLocation(sharedSkillDir(root))
+}
+
+/**
+ * Releases up to 0.63.0 worked the target out from the path as written, so their
+ * link can lead nowhere. It is still ours to repair or remove.
+ */
+function isOurLink(root: string, link: string): boolean {
+  return leadsToSharedSkill(root, link) || resolve(dirname(link), readlinkSync(link)) === sharedSkillDir(root)
+}
+
+export function inspectSkillDir(root: string, dir: string): SkillState {
   const stat = lstatOrNull(dir)
   if (!stat) return 'missing'
 
   if (stat.isSymbolicLink()) {
-    const target = readlinkSync(dir)
-    if (expectedLinkTarget === undefined || target !== expectedLinkTarget) return 'unmanaged'
-    return inspectSkillDir(resolve(dirname(dir), target))
+    if (!isOurLink(root, dir)) return 'unmanaged'
+    const sharedDir = sharedSkillDir(root)
+    const linksToItself = physicalLocation(dir) === physicalLocation(sharedDir)
+    return linksToItself || !leadsToSharedSkill(root, dir) ? 'missing' : inspectSkillDir(root, sharedDir)
   }
 
   if (!stat.isDirectory() || !isRegularFile(join(dir, OWNERSHIP_MARKER))) return 'unmanaged'
@@ -69,9 +107,7 @@ export function inspectSkillDir(dir: string, expectedLinkTarget?: string): Skill
 
 /** Whether `agent` can use the skill installed under `root`, as far as the filesystem says. */
 export function agentSkillState(root: string, agent: Agent): SkillState {
-  const linkDir = agentSkillDir(root, agent)
-  if (!linkDir) return inspectSkillDir(sharedSkillDir(root))
-  return inspectSkillDir(linkDir, linkTarget(root, linkDir))
+  return inspectSkillDir(root, agentSkillDir(root, agent) ?? sharedSkillDir(root))
 }
 
 export class SkillConflictError extends Error {
@@ -100,10 +136,9 @@ export function installSkill(options: { root: string; agents: Agent[]; force?: b
   })
 
   if (!force) {
-    const conflicts = [
-      inspectSkillDir(sharedDir) === 'unmanaged' ? sharedDir : null,
-      ...linkDirs.map(({ dir }) => (inspectSkillDir(dir, linkTarget(root, dir)) === 'unmanaged' ? dir : null)),
-    ].filter((dir): dir is string => dir !== null)
+    const conflicts = [sharedDir, ...linkDirs.map(({ dir }) => dir)].filter(
+      (dir) => inspectSkillDir(root, dir) === 'unmanaged',
+    )
     if (conflicts.length > 0) throw new SkillConflictError(conflicts)
   }
 
@@ -159,17 +194,17 @@ export function uninstallSkill(options: { root: string }): SkillUninstallResult 
 
   for (const agent of AGENTS) {
     const dir = agentSkillDir(root, agent)
-    if (dir) removeIfOwned(dir, linkTarget(root, dir), result)
+    if (dir) removeIfOwned(root, dir, result)
   }
-  removeIfOwned(sharedSkillDir(root), undefined, result)
+  removeIfOwned(root, sharedSkillDir(root), result)
   return result
 }
 
-function removeIfOwned(dir: string, expectedLinkTarget: string | undefined, result: SkillUninstallResult): void {
+function removeIfOwned(root: string, dir: string, result: SkillUninstallResult): void {
   const stat = lstatOrNull(dir)
   if (!stat) return
 
-  if (stat.isSymbolicLink() && expectedLinkTarget !== undefined && readlinkSync(dir) === expectedLinkTarget) {
+  if (stat.isSymbolicLink() && isOurLink(root, dir)) {
     unlinkSync(dir)
     result.removed.push(dir)
   } else if (stat.isDirectory() && isRegularFile(join(dir, OWNERSHIP_MARKER))) {
@@ -197,7 +232,7 @@ export function refreshSkill(options: { root: string }): boolean {
   for (const dir of copies) {
     // Links resolve to the shared copy, which is refreshed in its own right.
     if (lstatOrNull(dir)?.isSymbolicLink()) continue
-    if (inspectSkillDir(dir) === 'stale') {
+    if (inspectSkillDir(root, dir) === 'stale') {
       writeManagedSkill(dir)
       refreshed = true
     }

@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { AGENTS } from './agents.js'
 import {
   OWNERSHIP_MARKER,
@@ -34,6 +34,16 @@ function tempRoot(): string {
 function claudeDir(root: string): string {
   return join(root, '.claude', 'skills', 'cirrux')
 }
+
+/** Makes `path` a symlink to a folder elsewhere, as people do who keep their config in a dotfiles repo. */
+function symlinkFolder(path: string, target: string) {
+  mkdirSync(target, { recursive: true })
+  mkdirSync(dirname(path), { recursive: true })
+  symlinkSync(target, path)
+}
+
+// What releases up to 0.63.0 wrote, wherever ~/.claude/skills really was.
+const OLD_LINK_TARGET = join('..', '..', '.agents', 'skills', 'cirrux')
 
 function writeOldSkill(dir: string, content: string, options: { managed: boolean }) {
   mkdirSync(dir, { recursive: true })
@@ -128,16 +138,16 @@ test('installSkill --force keeps a directory holding other files, writing the sk
 
 test('inspectSkillDir tells stale from current from unmanaged', () => {
   const root = tempRoot()
-  expect(inspectSkillDir(join(root, 'nothing'))).toBe('missing')
+  expect(inspectSkillDir(root, join(root, 'nothing'))).toBe('missing')
 
   writeOldSkill(join(root, 'stale'), 'older version', { managed: true })
-  expect(inspectSkillDir(join(root, 'stale'))).toBe('stale')
+  expect(inspectSkillDir(root, join(root, 'stale'))).toBe('stale')
 
   writeOldSkill(join(root, 'current'), SKILL_CONTENT, { managed: true })
-  expect(inspectSkillDir(join(root, 'current'))).toBe('current')
+  expect(inspectSkillDir(root, join(root, 'current'))).toBe('current')
 
   writeOldSkill(join(root, 'hand'), SKILL_CONTENT, { managed: false })
-  expect(inspectSkillDir(join(root, 'hand'))).toBe('unmanaged')
+  expect(inspectSkillDir(root, join(root, 'hand'))).toBe('unmanaged')
 })
 
 test('a planted directory in the marker name does not confer ownership', () => {
@@ -146,7 +156,7 @@ test('a planted directory in the marker name does not confer ownership', () => {
   mkdirSync(join(dir, OWNERSHIP_MARKER), { recursive: true })
   writeFileSync(join(dir, 'SKILL.md'), SKILL_CONTENT)
 
-  expect(inspectSkillDir(dir)).toBe('unmanaged')
+  expect(inspectSkillDir(root, dir)).toBe('unmanaged')
 })
 
 test('refreshSkill rewrites a stale managed copy and reports it', () => {
@@ -189,4 +199,86 @@ test('uninstallSkill removes what it installed and leaves the rest', () => {
   writeOldSkill(claudeDir(root), 'mine', { managed: false })
   expect(uninstallSkill({ root })).toEqual({ removed: [], kept: [claudeDir(root)] })
   expect(existsSync(claudeDir(root))).toBe(true)
+})
+
+for (const linked of [['.claude'], ['.claude', 'skills']]) {
+  test(`installSkill writes a link that works when ~/${linked.join('/')} is itself a symlink`, () => {
+    const root = tempRoot()
+    symlinkFolder(join(root, ...linked), join(root, 'projects', 'dotfiles', 'nested', 'claude'))
+
+    installSkill({ root, agents: [claude] })
+
+    expect(readFileSync(join(claudeDir(root), 'SKILL.md'), 'utf-8')).toBe(SKILL_CONTENT)
+    expect(agentSkillState(root, claude)).toBe('current')
+  })
+}
+
+test('installSkill writes a link that works when ~/.agents is a symlink', () => {
+  const root = tempRoot()
+  symlinkFolder(join(root, '.agents'), join(root, 'projects', 'dotfiles', 'agents'))
+
+  installSkill({ root, agents: [claude] })
+
+  expect(readFileSync(join(claudeDir(root), 'SKILL.md'), 'utf-8')).toBe(SKILL_CONTENT)
+  expect(agentSkillState(root, claude)).toBe('current')
+})
+
+test('a link an older release left broken is missing, and installSkill repairs it', () => {
+  const root = tempRoot()
+  symlinkFolder(join(root, '.claude', 'skills'), join(root, 'projects', 'dotfiles', 'nested', 'skills'))
+  writeOldSkill(sharedSkillDir(root), SKILL_CONTENT, { managed: true })
+  symlinkSync(OLD_LINK_TARGET, claudeDir(root))
+
+  expect(agentSkillState(root, claude)).toBe('missing')
+  installSkill({ root, agents: [claude] })
+
+  expect(readFileSync(join(claudeDir(root), 'SKILL.md'), 'utf-8')).toBe(SKILL_CONTENT)
+  expect(agentSkillState(root, claude)).toBe('current')
+})
+
+test('uninstallSkill removes a link an older release left broken', () => {
+  const root = tempRoot()
+  symlinkFolder(join(root, '.claude', 'skills'), join(root, 'projects', 'dotfiles', 'nested', 'skills'))
+  writeOldSkill(sharedSkillDir(root), SKILL_CONTENT, { managed: true })
+  symlinkSync(OLD_LINK_TARGET, claudeDir(root))
+
+  expect(uninstallSkill({ root })).toEqual({ removed: [claudeDir(root), sharedSkillDir(root)], kept: [] })
+})
+
+test('an absolute link to the shared skill counts as connected', () => {
+  const root = tempRoot()
+  symlinkFolder(join(root, '.claude', 'skills'), join(root, 'projects', 'dotfiles', 'nested', 'skills'))
+  writeOldSkill(sharedSkillDir(root), SKILL_CONTENT, { managed: true })
+  symlinkSync(sharedSkillDir(root), claudeDir(root))
+
+  expect(agentSkillState(root, claude)).toBe('current')
+  installSkill({ root, agents: [claude] })
+  expect(agentSkillState(root, claude)).toBe('current')
+})
+
+test('installSkill needs no link when ~/.claude/skills is the shared skills folder', () => {
+  const root = tempRoot()
+  symlinkFolder(join(root, '.claude', 'skills'), join(root, '.agents', 'skills'))
+
+  for (let run = 0; run < 2; run++) {
+    expect(installSkill({ root, agents: [claude] }).links).toEqual([])
+    expect(lstatSync(sharedSkillDir(root)).isDirectory()).toBe(true)
+    expect(readFileSync(join(claudeDir(root), 'SKILL.md'), 'utf-8')).toBe(SKILL_CONTENT)
+    expect(agentSkillState(root, claude)).toBe('current')
+  }
+
+  expect(uninstallSkill({ root })).toEqual({ removed: [sharedSkillDir(root)], kept: [] })
+})
+
+test('installSkill repairs a shared skill an older release replaced with a link to itself', () => {
+  const root = tempRoot()
+  symlinkFolder(join(root, '.claude', 'skills'), join(root, '.agents', 'skills'))
+  symlinkSync(OLD_LINK_TARGET, sharedSkillDir(root))
+
+  expect(agentSkillState(root, claude)).toBe('missing')
+  expect(agentSkillState(root, codex)).toBe('missing')
+  installSkill({ root, agents: [claude, codex] })
+
+  expect(readFileSync(join(claudeDir(root), 'SKILL.md'), 'utf-8')).toBe(SKILL_CONTENT)
+  expect(agentSkillState(root, claude)).toBe('current')
 })
