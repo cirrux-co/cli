@@ -1,20 +1,14 @@
-import { closeSync, openSync, readSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { basename } from 'node:path'
-import { authedRequest, authedRequestVoid, putToPresignedUrl } from '../../api.js'
+import { authedRequest, authedRequestVoid } from '../../api.js'
 import { handleApiError } from '../../api-errors.js'
 import { ExitCode } from '../../exit-codes.js'
 import { FILE_REFERENCE_ERROR_RULES } from '../../file-references.js'
 import { output, outputError, type OutputOptions } from '../../output.js'
 import { contentModifiedAt } from './content-date.js'
-import {
-  buildAad,
-  buildHeader,
-  decodeDataKey,
-  encryptChunk,
-  packChunk,
-  randomIv,
-} from './crypto.js'
-import { DRIVE_ERROR_RULES, DRIVE_MAX_BYTES, type DriveFile, handleDriveError, requireCredentials } from './drive-shared.js'
+import { decodeDataKey } from './crypto.js'
+import { DRIVE_ERROR_RULES, DRIVE_MAX_BYTES, DRIVE_MAX_LABEL, type DriveFile, handleDriveError, type PartUrl, requireCredentials } from './drive-shared.js'
+import { type PartLayout, uploadParts } from './multipart-upload.js'
 
 interface UploadOptions extends OutputOptions {
   file?: string
@@ -24,17 +18,10 @@ interface UploadOptions extends OutputOptions {
   contentType?: string
 }
 
-interface UploadInit {
+interface UploadInit extends PartLayout {
   file_uuid: string
   data_key: string
-  chunk_size_bytes: number
-  chunk_count: number
   s3_upload_id: string
-}
-
-interface PartUrl {
-  part_number: number
-  url: string
 }
 
 export async function driveUploadCommand(
@@ -79,7 +66,7 @@ export async function driveUploadCommand(
   }
 
   if (size > DRIVE_MAX_BYTES) {
-    outputError('File is too large (2 GB max).', {
+    outputError(`File is too large (${DRIVE_MAX_LABEL} max).`, {
       ...options,
       code: ExitCode.USAGE_ERROR,
       errorType: 'file_too_large',
@@ -174,7 +161,7 @@ export function emptyUploadRequest(args: {
 }
 
 // Runs the chunked multipart upload: init → presign parts → encrypt+PUT each
-// chunk straight to S3 → complete (which returns the finished file's metadata).
+// part straight to S3 → complete (which returns the finished file's metadata).
 // The file is read and encrypted one chunk at a time, so memory stays flat
 // regardless of file size. `complete` is the final step, so any failure means
 // the upload did not finish — we abort it to avoid leaving an orphaned
@@ -207,43 +194,25 @@ async function uploadFile(args: {
       content_type: contentType,
       plaintext_size_bytes: size,
       content_modified_at: modifiedAt,
+      multi_chunk_parts: true,
     },
   })
 
   try {
-    const key = decodeDataKey(init.data_key)
-    const { chunk_size_bytes: chunkSize, chunk_count: chunkCount, file_uuid: fileUuid } = init
-
-    const { part_urls: partUrls } = await authedRequest<{ part_urls: PartUrl[] }>(
-      `public_api/v1/drive/uploads/${encodeURIComponent(fileUuid)}/part_urls`,
-      { method: 'POST', body: { part_numbers: Array.from({ length: chunkCount }, (_, i) => i + 1) } },
-    )
-    const urlByPart = new Map(partUrls.map((p) => [p.part_number, p.url]))
-
-    const header = buildHeader(chunkSize)
-    const readBuffer = Buffer.allocUnsafe(chunkSize)
-    const parts: { part_number: number; etag: string }[] = []
-    const fd = openSync(path, 'r')
-    try {
-      for (let i = 0; i < chunkCount; i++) {
-        const bytesRead = readSync(fd, readBuffer, 0, chunkSize, i * chunkSize)
-        const iv = randomIv()
-        const aad = buildAad({ fileUuid, chunkIndex: i, chunkCount, plaintextChunkSize: bytesRead })
-        const encrypted = encryptChunk({ key, iv, aad, plaintext: readBuffer.subarray(0, bytesRead) })
-        const chunk = packChunk(iv, encrypted)
-        const body = i === 0 ? Buffer.concat([header, chunk]) : chunk
-
-        const partNumber = i + 1
-        const url = urlByPart.get(partNumber)
-        if (!url) throw new Error(`Missing presigned URL for part ${partNumber}.`)
-
-        const etag = await putToPresignedUrl(url, body)
-        parts.push({ part_number: partNumber, etag })
-        reportProgress(options, i + 1, chunkCount)
-      }
-    } finally {
-      closeSync(fd)
-    }
+    const parts = await uploadParts({
+      path,
+      key: decodeDataKey(init.data_key),
+      fileUuid: init.file_uuid,
+      init,
+      fetchUrls: async (partNumbers) => {
+        const { part_urls: partUrls } = await authedRequest<{ part_urls: PartUrl[] }>(
+          `public_api/v1/drive/uploads/${encodeURIComponent(init.file_uuid)}/part_urls`,
+          { method: 'POST', body: { part_numbers: partNumbers } },
+        )
+        return partUrls
+      },
+      onProgress: (done, total) => reportProgress(options, done, total),
+    })
 
     return await authedRequest<DriveFile>(
       `public_api/v1/drive/uploads/${encodeURIComponent(init.file_uuid)}/complete`,
@@ -265,6 +234,6 @@ async function abortQuietly(fileUuid: string): Promise<void> {
 
 function reportProgress(options: UploadOptions, done: number, total: number): void {
   if (options.json || options.quiet || total <= 1 || !process.stderr.isTTY) return
-  process.stderr.write(`\rUploading chunk ${done}/${total}…`)
+  process.stderr.write(`\rUploading part ${done}/${total}…`)
   if (done === total) process.stderr.write('\n')
 }

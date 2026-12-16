@@ -2056,7 +2056,7 @@ drive
 
 drive
   .command('upload')
-  .description('Upload a file (encrypts locally; 2 GB max), or save an email attachment to Drive')
+  .description('Upload a file (encrypts locally; 4000 GB max), or save an email attachment to Drive')
   .argument('[folder-uuid]', 'Destination folder UUID (omit to upload to the root)')
   .option('--file <path>', 'Path to the file to upload')
   .option('--attachment <uuid>', 'Save an email attachment instead of a local file (copied on the server)')
@@ -2068,7 +2068,7 @@ drive
 
 drive
   .command('replace')
-  .description("Replace a file's contents in place, keeping its UUID (encrypts locally; 2 GB max)")
+  .description("Replace a file's contents in place, keeping its UUID (encrypts locally; 4000 GB max)")
   .argument('<uuid>', 'Drive file UUID')
   .requiredOption('--file <path>', 'Path to the replacement file')
   .option('--content-type <type>', 'Override the MIME type (defaults to keeping the existing one)')

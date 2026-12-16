@@ -483,7 +483,7 @@ cirrux drive share revoke <file-uuid>               # revoke the public link (--
 
 Put the kind of file in `type:`, not in the words: `"contract type:pdf"`, not `"contract pdf"`. Use `OR` for synonyms: `"(contract OR agreement) type:pdf"`. An empty query (`cirrux drive search ""`) lists the top level, or `--folder`'s contents. Page with `--limit` and `--cursor`. A query that can't be read exits `2` with what to fix.
 
-`cirrux drive download` writes raw bytes to stdout (like `attachment download`) — pipe to a file with `> out`, or use `--output <path>` to stream straight to a file (preferred for large files). Listing is **single-level, folder by folder** — folders print with a trailing `/`, then files; there's no recursive tree. Upload and download are capped at **2 GB** per file.
+`cirrux drive download` writes raw bytes to stdout (like `attachment download`) — pipe to a file with `> out`, or use `--output <path>` to stream straight to a file (preferred for large files). Listing is **single-level, folder by folder** — folders print with a trailing `/`, then files; there's no recursive tree. Upload is capped at **4000 GB** per file.
 
 `cirrux drive upload --attachment <attachment-uuid>` saves an email attachment (an invoice, a signed contract) to Drive instead of a local file: the server copies it, so nothing is downloaded. The name and content type default to the attachment's (`--name` overrides). It needs the `email.read` scope next to `drive.create`, and is capped at 100 MB. A missing attachment is 404 `attachment_not_found` (exit `3`), and a taken name is `name_taken` (exit `5`), as for any upload.
 

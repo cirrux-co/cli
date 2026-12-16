@@ -1,28 +1,22 @@
-import { closeSync, openSync, readSync, statSync } from 'node:fs'
-import { authedRequest, authedRequestVoid, putToPresignedUrl } from '../../api.js'
+import { statSync } from 'node:fs'
+import { authedRequest, authedRequestVoid } from '../../api.js'
 import { ExitCode } from '../../exit-codes.js'
 import { output, outputError, type OutputOptions } from '../../output.js'
 import { contentModifiedAt } from './content-date.js'
-import { buildAad, buildHeader, decodeDataKey, encryptChunk, packChunk, randomIv } from './crypto.js'
-import { DRIVE_MAX_BYTES, type DriveFile, handleDriveError, requireCredentials } from './drive-shared.js'
+import { decodeDataKey } from './crypto.js'
+import { DRIVE_MAX_BYTES, DRIVE_MAX_LABEL, type DriveFile, handleDriveError, type PartUrl, requireCredentials } from './drive-shared.js'
+import { type PartLayout, uploadParts } from './multipart-upload.js'
 
 interface ReplaceOptions extends OutputOptions {
   file?: string
   contentType?: string
 }
 
-interface ReplaceInit {
+interface ReplaceInit extends PartLayout {
   file_uuid: string
   version_uuid: string
   data_key: string
-  chunk_size_bytes: number
-  chunk_count: number
   s3_upload_id: string
-}
-
-interface PartUrl {
-  part_number: number
-  url: string
 }
 
 export async function driveReplaceCommand(uuid: string, options: ReplaceOptions): Promise<void> {
@@ -60,7 +54,7 @@ export async function driveReplaceCommand(uuid: string, options: ReplaceOptions)
   }
 
   if (size > DRIVE_MAX_BYTES) {
-    outputError('File is too large (2 GB max).', {
+    outputError(`File is too large (${DRIVE_MAX_LABEL} max).`, {
       ...options,
       code: ExitCode.USAGE_ERROR,
       errorType: 'file_too_large',
@@ -83,7 +77,7 @@ export async function driveReplaceCommand(uuid: string, options: ReplaceOptions)
 }
 
 // Uploads a new version of an existing file: init → presign parts → encrypt+PUT
-// each chunk straight to S3 → complete (which promotes it and returns the file).
+// each part straight to S3 → complete (which promotes it and returns the file).
 // The current version stays live until `complete`, so a failure means the
 // replace did not land — we abort the staged version, leaving the file intact.
 async function replaceFile(args: {
@@ -96,7 +90,7 @@ async function replaceFile(args: {
 }): Promise<DriveFile> {
   const { uuid, path, contentType, size, modifiedAt, options } = args
 
-  const body: Record<string, unknown> = { plaintext_size_bytes: size, content_modified_at: modifiedAt }
+  const body: Record<string, unknown> = { plaintext_size_bytes: size, content_modified_at: modifiedAt, multi_chunk_parts: true }
   if (contentType) body.content_type = contentType
 
   const init = await authedRequest<ReplaceInit>(`public_api/v1/drive/files/${encodeURIComponent(uuid)}/replace`, {
@@ -105,40 +99,20 @@ async function replaceFile(args: {
   })
 
   try {
-    const key = decodeDataKey(init.data_key)
-    const { chunk_size_bytes: chunkSize, chunk_count: chunkCount, file_uuid: fileUuid } = init
-
-    const { part_urls: partUrls } = await authedRequest<{ part_urls: PartUrl[] }>(
-      `public_api/v1/drive/files/${encodeURIComponent(uuid)}/replace/part_urls`,
-      { method: 'POST', body: { part_numbers: Array.from({ length: chunkCount }, (_, i) => i + 1) } },
-    )
-    const urlByPart = new Map(partUrls.map((p) => [p.part_number, p.url]))
-
-    const header = buildHeader(chunkSize)
-    const readBuffer = Buffer.allocUnsafe(chunkSize)
-    const parts: { part_number: number; etag: string }[] = []
-    const fd = openSync(path, 'r')
-    try {
-      for (let i = 0; i < chunkCount; i++) {
-        const bytesRead = readSync(fd, readBuffer, 0, chunkSize, i * chunkSize)
-        const iv = randomIv()
-        // The AAD binds the file UUID (shared across versions), not the version.
-        const aad = buildAad({ fileUuid, chunkIndex: i, chunkCount, plaintextChunkSize: bytesRead })
-        const encrypted = encryptChunk({ key, iv, aad, plaintext: readBuffer.subarray(0, bytesRead) })
-        const chunk = packChunk(iv, encrypted)
-        const chunkBody = i === 0 ? Buffer.concat([header, chunk]) : chunk
-
-        const partNumber = i + 1
-        const url = urlByPart.get(partNumber)
-        if (!url) throw new Error(`Missing presigned URL for part ${partNumber}.`)
-
-        const etag = await putToPresignedUrl(url, chunkBody)
-        parts.push({ part_number: partNumber, etag })
-        reportProgress(options, i + 1, chunkCount)
-      }
-    } finally {
-      closeSync(fd)
-    }
+    const parts = await uploadParts({
+      path,
+      key: decodeDataKey(init.data_key),
+      fileUuid: init.file_uuid,
+      init,
+      fetchUrls: async (partNumbers) => {
+        const { part_urls: partUrls } = await authedRequest<{ part_urls: PartUrl[] }>(
+          `public_api/v1/drive/files/${encodeURIComponent(uuid)}/replace/part_urls`,
+          { method: 'POST', body: { part_numbers: partNumbers } },
+        )
+        return partUrls
+      },
+      onProgress: (done, total) => reportProgress(options, done, total),
+    })
 
     return await authedRequest<DriveFile>(
       `public_api/v1/drive/files/${encodeURIComponent(uuid)}/replace/complete`,
@@ -160,6 +134,6 @@ async function abortQuietly(uuid: string): Promise<void> {
 
 function reportProgress(options: ReplaceOptions, done: number, total: number): void {
   if (options.json || options.quiet || total <= 1 || !process.stderr.isTTY) return
-  process.stderr.write(`\rReplacing chunk ${done}/${total}…`)
+  process.stderr.write(`\rReplacing part ${done}/${total}…`)
   if (done === total) process.stderr.write('\n')
 }

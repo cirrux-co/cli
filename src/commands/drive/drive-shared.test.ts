@@ -2,7 +2,7 @@ import { test, expect } from 'bun:test'
 import { ApiError } from '../../api.js'
 import { classifyApiError } from '../../api-errors.js'
 import { ExitCode } from '../../exit-codes.js'
-import { DRIVE_ERROR_RULES } from './drive-shared.js'
+import { DRIVE_ERROR_RULES, PART_URL_BATCH, partUrlSource } from './drive-shared.js'
 
 function classify(status: number, body = '') {
   return classifyApiError(new ApiError(status, body), {
@@ -29,7 +29,7 @@ test('a bare 413 from the ingress is recognised without a JSON body', () => {
 
   expect(result.code).toBe(ExitCode.USAGE_ERROR)
   expect(result.errorType).toBe('file_too_large')
-  expect(result.message).toContain('2 GB max')
+  expect(result.message).toContain('4000 GB max')
 })
 
 test('a 422 file_too_large matches the same rule as the bare 413', () => {
@@ -74,4 +74,25 @@ test('a description echoing a rule name does not misclassify', () => {
 
   expect(result.code).toBe(ExitCode.USAGE_ERROR)
   expect(result.errorType).toBe('invalid_value')
+})
+
+test('part URLs are fetched a batch at a time as the upload reaches them', async () => {
+  const requests: number[][] = []
+  const urlFor = partUrlSource(async (partNumbers) => {
+    requests.push(partNumbers)
+    return partNumbers.map((n) => ({ part_number: n, url: `https://s3/part-${n}` }))
+  }, PART_URL_BATCH + 5)
+
+  expect(await urlFor(1)).toBe('https://s3/part-1')
+  expect(await urlFor(PART_URL_BATCH)).toBe(`https://s3/part-${PART_URL_BATCH}`)
+  expect(requests).toHaveLength(1)
+  expect(requests[0]).toHaveLength(PART_URL_BATCH)
+
+  expect(await urlFor(PART_URL_BATCH + 1)).toBe(`https://s3/part-${PART_URL_BATCH + 1}`)
+  expect(requests[1]).toEqual(Array.from({ length: 5 }, (_, i) => PART_URL_BATCH + 1 + i))
+})
+
+test('a part the server gave no URL for is an error', async () => {
+  const urlFor = partUrlSource(async () => [], 3)
+  await expect(urlFor(1)).rejects.toThrow('Missing presigned URL for part 1.')
 })

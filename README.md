@@ -225,12 +225,12 @@ cirrux drive download <file-uuid> > report.pdf
 # ...or stream straight to a path (recommended for large files)
 cirrux drive download <file-uuid> --output report.pdf
 
-# Upload a file (2 GB max); omit the folder to land in the root
+# Upload a file (4000 GB max); omit the folder to land in the root
 cirrux drive upload <folder-uuid> --file ./report.pdf
 cirrux drive upload --file ./notes.txt --name renamed.txt --content-type text/plain
 cirrux drive upload <folder-uuid> --attachment <attachment-uuid>   # save an email attachment, copied on the server
 
-# Replace a file's contents in place, keeping its UUID (2 GB max)
+# Replace a file's contents in place, keeping its UUID (4000 GB max)
 cirrux drive replace <file-uuid> --file ./report-v2.pdf
 
 # Trash (reversible) or permanently delete a file
@@ -342,8 +342,8 @@ cirrux docs share create <document-uuid>
 | `cirrux drive list [folder-uuid]`                                     | List folders and files in a folder (omit for the root)                                               |
 | `cirrux drive get <file-uuid>`                                        | File metadata                                                                                        |
 | `cirrux drive download <file-uuid>`                                   | Decrypt locally; raw bytes to stdout (`--output <path>` to stream to a file, `--json` for base64url) |
-| `cirrux drive upload [folder-uuid] --file <path>`                     | Encrypt locally and upload, 2 GB max (`--name`, `--content-type`); `--attachment <uuid>` saves an email attachment instead |
-| `cirrux drive replace <file-uuid> --file <path>`                      | Replace a file's contents in place, keeping its UUID; encrypts locally, 2 GB max (`--content-type`)  |
+| `cirrux drive upload [folder-uuid] --file <path>`                     | Encrypt locally and upload, 4000 GB max (`--name`, `--content-type`); `--attachment <uuid>` saves an email attachment instead |
+| `cirrux drive replace <file-uuid> --file <path>`                      | Replace a file's contents in place, keeping its UUID; encrypts locally, 4000 GB max (`--content-type`) |
 | `cirrux drive trash <file-uuid>`                                      | Move a file to the trash (reversible, idempotent)                                                    |
 | `cirrux drive delete <file-uuid>`                                     | Permanently delete a file (idempotent)                                                               |
 | `cirrux drive share create <uuid> [--folder]`                         | Create a public download link for a file or folder (anyone with the link, no login)                  |

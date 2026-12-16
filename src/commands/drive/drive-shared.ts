@@ -60,8 +60,43 @@ export function resourceKind(options: { folder?: boolean }): 'files' | 'folders'
   return options.folder ? 'folders' : 'files'
 }
 
-/** The chunked multipart route caps files at 2 GiB (server-enforced). */
-export const DRIVE_MAX_BYTES = 2 * 1024 * 1024 * 1024
+/**
+ * The chunked multipart route takes 4,000 GiB from a client that joins chunks into parts, as the
+ * CLI does (server-enforced; the web app keeps to 2 GiB).
+ */
+export const DRIVE_MAX_BYTES = 4000 * 1024 * 1024 * 1024
+export const DRIVE_MAX_LABEL = '4000 GB'
+
+/** How many presigned part URLs to ask for at a time. */
+export const PART_URL_BATCH = 100
+
+export interface PartUrl {
+  part_number: number
+  url: string
+}
+
+/**
+ * Hands out presigned part URLs, fetching them a batch at a time as the upload reaches them.
+ * They expire after an hour, so fetching every one up front would fail any upload that takes
+ * longer than that.
+ */
+export function partUrlSource(
+  fetchBatch: (partNumbers: number[]) => Promise<PartUrl[]>,
+  partCount: number,
+): (partNumber: number) => Promise<string> {
+  const urls = new Map<number, string>()
+  return async (partNumber) => {
+    if (!urls.has(partNumber)) {
+      urls.clear()
+      const last = Math.min(partNumber + PART_URL_BATCH - 1, partCount)
+      const numbers = Array.from({ length: last - partNumber + 1 }, (_, i) => partNumber + i)
+      for (const part of await fetchBatch(numbers)) urls.set(part.part_number, part.url)
+    }
+    const url = urls.get(partNumber)
+    if (!url) throw new Error(`Missing presigned URL for part ${partNumber}.`)
+    return url
+  }
+}
 
 export type MoveDestination =
   | { ok: true; value: string | null }
@@ -87,7 +122,7 @@ export function resolveMoveDestination(options: { to?: string; root?: boolean })
 
 export { requireCredentials } from '../../session.js'
 
-const FILE_TOO_LARGE = 'file is too large (2 GB max).'
+const FILE_TOO_LARGE = `file is too large (${DRIVE_MAX_LABEL} max).`
 
 // Drive's exceptions to the standard ladder. `name_taken` is the one that
 // justifies the mechanism: the API answers 422, but a name collision is a
