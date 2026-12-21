@@ -330,6 +330,7 @@ cirrux docs share create <document-uuid>
 | `cirrux email search <query>`                                         | Search individual emails across your mailboxes                                                       |
 | `cirrux email read <email-uuid>` / `cirrux email unread <email-uuid>` | Mark an email as read or unread                                                                      |
 | `cirrux email flag <email-uuid>` / `cirrux email unflag <email-uuid>` | Flag (star) or unflag an email                                                                       |
+| `cirrux thread priority <thread-uuid> <level>` / `cirrux email priority <email-uuid> <level>` | Your own priority: `urgent`, `high`, `medium`, `low`, or `none` to clear. Search with `priority:` |
 | `cirrux email snooze <email-uuid> --until <when>`                     | Snooze an email until later (`--if-no-reply`); `cirrux email unsnooze` cancels                       |
 | `cirrux email delete <email-uuid>` / `cirrux thread delete <thread-uuid>` | Permanently delete an email or a thread, skipping the trash (`--yes` skips the prompt); drafts stay |
 | `cirrux draft create --mailbox-uuid <uuid>`                           | Create a draft from a MIME message (`--file`/stdin) or markdown (`--markdown` + headers); `--in-reply-to` links a reply, `--reply-all`, `--forward`, `--from`; `--signature` signs it; `--attachment`/`--drive-file` attach files by uuid |

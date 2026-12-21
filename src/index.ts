@@ -60,6 +60,7 @@ import {
 import { emailDeleteCommand } from './commands/email/delete.js'
 import { emailSnoozeCommand, emailUnsnoozeCommand } from './commands/email/snooze.js'
 import { threadSnoozeCommand, threadUnsnoozeCommand } from './commands/thread/snooze.js'
+import { emailPriorityCommand, threadPriorityCommand } from './commands/email/priority.js'
 import {
   threadLabelsAddCommand,
   threadLabelsRemoveCommand,
@@ -594,6 +595,27 @@ Every snoozed message in the thread follows the same rules as
   )
   .action(threadUnsnoozeCommand)
 
+thread
+  .command('priority')
+  .description('Set your priority for a thread (urgent, high, medium, low), or clear it with none')
+  .argument('<uuid>', 'Thread UUID')
+  .argument('<level>', 'urgent, high, medium, low or none')
+  .option('--json', 'Output as JSON')
+  .option('--quiet', 'Output only the thread UUID (for piping)')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  $ cirrux thread priority <uuid> high
+  $ cirrux thread priority <uuid> none
+
+The priority goes on the latest message and comes off the others, so the thread
+shows what you set. It is your own priority, which the mail app can sort the
+inbox by, not the sender's. Find mail without one with
+'cirrux thread search "in:inbox priority:none"'.`,
+  )
+  .action(threadPriorityCommand)
+
 const threadVerbs: [ThreadVerb, string][] = [
   ['archive', 'Archive a thread (every message in it)'],
   ['unarchive', 'Move a thread\'s messages back to the inbox, archived or filed under a label; sent mail stays in Sent'],
@@ -730,6 +752,15 @@ email
   .option('--json', 'Output as JSON')
   .option('--quiet', 'Output only the email UUID (for piping)')
   .action(emailUnflagCommand)
+
+email
+  .command('priority')
+  .description('Set your priority for an email (urgent, high, medium, low), or clear it with none')
+  .argument('<uuid>', 'Email UUID')
+  .argument('<level>', 'urgent, high, medium, low or none')
+  .option('--json', 'Output as JSON')
+  .option('--quiet', 'Output only the email UUID (for piping)')
+  .action(emailPriorityCommand)
 
 email
   .command('archive')
@@ -1060,7 +1091,7 @@ calendarEvents
   .option('--location <location>', 'Where it happens')
   .option('--description <text>', 'Longer description')
   .option('--url <url>', 'Associated URL')
-  .option('--transparency <value>', 'Busy or free: opaque | transparent')
+  .option('--transparency <value>', 'Busy or free: opaque | transparent. All-day events default to transparent')
   .option('--recurrence <rrule>', 'Repeat rule, e.g. "FREQ=WEEKLY;BYDAY=WE"')
   .option('--attendee <email...>', 'Guest, as an email or "Name <email>". Guests are emailed an invite')
   .option('--send-updates <value>', 'Email guests about it: all (default) | none')

@@ -23,6 +23,7 @@ interface Email {
   snippet: string | null
   read_at: string | null
   flagged_at: string | null
+  priority?: string | null
   date: string
   labels: string[]
   attachments: EmailAttachment[]
@@ -44,6 +45,7 @@ export function formatEmailLine(email: Email): string {
   const flags: string[] = []
   if (!email.read_at) flags.push('unread')
   if (email.flagged_at) flags.push('flagged')
+  if (email.priority) flags.push(`${email.priority} priority`)
   if (email.attachments.length > 0) flags.push(`${email.attachments.length} attachment${email.attachments.length === 1 ? '' : 's'}`)
   const flagStr = flags.length > 0 ? ` [${flags.join(', ')}]` : ''
   const labels = email.labels.length > 0 ? `\n    Labels: ${email.labels.join(', ')}` : ''

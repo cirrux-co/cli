@@ -25,6 +25,7 @@ interface Email {
   snippet: string | null
   read_at: string | null
   flagged_at: string | null
+  priority?: string | null
   date: string
   labels: string[]
   attachments: EmailAttachment[]
@@ -48,6 +49,7 @@ export function formatEmailDetail(email: Email): string {
     `Date:        ${email.date}`,
     `Read:        ${email.read_at ? 'Yes' : 'No'}`,
     `Flagged:     ${email.flagged_at ? 'Yes' : 'No'}`,
+    ...(email.priority ? [`Priority:    ${email.priority}`] : []),
     `Labels:      ${email.labels.join(', ') || 'None'}`,
     ...(email.size_bytes === undefined ? [] : [`Size:        ${formatSize(email.size_bytes)}`]),
     `Attachments: ${attachments}`,

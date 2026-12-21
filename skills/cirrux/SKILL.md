@@ -187,6 +187,7 @@ cirrux mailbox addresses delete <mailbox-uuid> newsletters@example.com
 - The address must be on one of the workspace's own domains, and the part before the `@` may only hold lowercase letters, numbers, dots, underscores and dashes. One already in use anywhere exits `5` (`address_taken`).
 - Adding, deactivating and deleting addresses is for workspace admins, unless the workspace lets members manage the addresses of their own mailboxes. Otherwise it exits `4` with `forbidden`: tell the user to ask an admin rather than retrying. Making an address primary is always up to the mailbox owner.
 - The primary address can be neither deactivated nor deleted (exit `2`); make another one primary first. `--activate --primary` together reactivates and promotes in one go.
+- **Send as addresses are not in this list.** An address the user set up under Send as in the mailbox's settings (one Cirrux does not host, sent through its own mail server) receives nothing here, so `addresses list` doesn't show it, and the CLI can't list or manage them. `draft create --from` takes one all the same; when the user says to send from an outside address, use the one they name, and if it is refused with `invalid_value`, the error lists every address the mailbox may send from.
 - **Prefer `--deactivate` over `delete`, and confirm with the user before deleting.** A deactivated address stays reserved and can be switched back on. A deleted one stops receiving mail and is free for anyone in the workspace to take.
 - An address flagged `auto-created` was recorded the first time mail for it arrived through the domain's catch-all. Deactivating it is how a user blocks that address from then on.
 
@@ -262,6 +263,7 @@ cirrux thread delete <thread-uuid> --yes               # permanently delete, ski
 cirrux thread spam <thread-uuid>                       # mark what you received as spam (also unspam)
 cirrux thread read <thread-uuid>                       # mark every message read (also unread: the last received one)
 cirrux thread flag <thread-uuid>                       # star its latest message (also unflag: every message)
+cirrux thread priority <thread-uuid> high              # the user's own priority: urgent, high, medium, low, or none to clear
 cirrux thread move <thread-uuid> --label-uuid <uuid>   # file the thread under a label (or --type archive); sent mail stays in Sent too
 cirrux thread labels add <thread-uuid> --label-uuid <uuid>     # label every received message (labels remove: every message)
 cirrux thread list <mailbox-uuid> --label snoozed      # what's currently snoozed
@@ -279,6 +281,7 @@ cirrux email read <email-uuid>                # mark as read
 cirrux email unread <email-uuid>              # mark as unread
 cirrux email flag <email-uuid>                # flag (star) the email
 cirrux email unflag <email-uuid>              # unflag (unstar) the email
+cirrux email priority <email-uuid> low        # the user's own priority for this one email (none clears)
 cirrux email archive <email-uuid>             # archive (add archive, remove inbox)
 cirrux email unarchive <email-uuid>           # move back to inbox (from the archive or a custom label, which it keeps)
 cirrux email trash <email-uuid>               # move to trash
@@ -507,7 +510,9 @@ cirrux calendar events list <calendar-uuid> --limit 50 --cursor <cur>           
 cirrux calendar events create <calendar-uuid> --title "Coffee" \
   --start 2026-09-02T10:00 --end 2026-09-02T10:30                             # a timed event
 cirrux calendar events create <calendar-uuid> --title "Offsite" --all-day \
-  --start 2026-09-02 --end 2026-09-04                                         # end date is EXCLUSIVE
+  --start 2026-09-02 --end 2026-09-04                                         # end date is EXCLUSIVE; free by default
+cirrux calendar events create <calendar-uuid> --title "Offsite" --all-day \
+  --start 2026-09-02 --end 2026-09-04 --transparency opaque                   # an all-day event that blocks the days
 cirrux calendar events create <calendar-uuid> --title "Standup" \
   --start 2026-09-02T09:00 --end 2026-09-02T09:15 \
   --recurrence "FREQ=WEEKLY;BYDAY=WE"                                         # a repeating event
@@ -803,6 +808,7 @@ Supported query operators (ANDed by default, prefix with `-` to negate):
 | `label:`                      | `label:Receipts`, `label:"Project X"`, `label:project-x`, `-label:done`      |
 | `after:` / `before:`          | `after:2026-01-01 before:2026-04-01`                                         |
 | `larger:` / `smaller:`        | `larger:10M`, `smaller:500K` (the message's size; K, M, G)                   |
+| `priority:`                   | `priority:urgent`, `priority:high`, `priority:any`, `priority:none` (the conversation's) |
 | Bare term                     | `invoice` (full-text)                                                        |
 | Phrase                        | `"monthly report"`                                                           |
 | Negate                        | `-from:noreply@example.com`, `-(from:a@example.com OR from:b@example.com)`   |
@@ -818,6 +824,8 @@ Results exclude trash and junk unless the query asks for them with `in:trash` or
 **Every operator needs a value.** `before:` on its own is rejected with exit code `2`; write the whole pair or leave it out.
 
 **Dates only ever reach search through `after:` / `before:`, written as `YYYY-MM-DD`.** A month name or a loose date is a bare term matched against the message *text*, not against its date. `after:` includes the whole day you name, `before:` excludes it, so "everything from April 2023" is `after:2023-04-01 before:2023-05-01` — not `April 2023`, and not those two dates as bare terms.
+
+**Priority is the user's own.** Threads and emails carry `priority` (`urgent`, `high`, `medium`, `low`, or `null`): how the user ranks the mail, which the mail app can sort the inbox by. It is not the sender's priority and never leaves Cirrux. A thread's priority is the most urgent of its messages, and `thread priority` puts it on the latest message and takes it off the others. To work through an inbox in batches, take what has none yet, `cirrux thread search "in:inbox priority:none" --json`, and set each with `cirrux thread priority`. Only prioritize when the user asked you to.
 
 **Sizes are `size_bytes`.** Each email in search results carries `size_bytes`: what it takes up in the user's storage, attachments included, the size `larger:` and `smaller:` compare. A thread's `size_bytes` is the sum of its messages. `larger:` tests each message, so `larger:10M` finds the threads that hold a message over 10 MB. Results always come newest first, so to show the user what takes the most space, filter with `larger:` and sort the JSON yourself:
 
