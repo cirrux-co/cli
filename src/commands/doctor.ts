@@ -6,7 +6,7 @@ import { getActiveCredentials } from '../config.js'
 import { ExitCode } from '../exit-codes.js'
 import { output, type OutputOptions } from '../output.js'
 import { agentSkillDir, agentSkillState, sharedSkillDir, type SkillState } from '../skill.js'
-import { cachedLatestVersion, compareVersions } from '../update-check.js'
+import { cachedLatestVersion, compareVersions, upgradeCommand } from '../update-check.js'
 import { CLI_VERSION } from '../version.js'
 import { displayPath } from './skill.js'
 
@@ -23,7 +23,7 @@ export function versionCheck(current: string, latest: string | null): DoctorChec
   const name = 'CLI version'
   if (current === 'dev') return { name, status: 'pass', message: 'Development build' }
   if (latest && compareVersions(latest, current) > 0) {
-    return { name, status: 'warn', message: `${current}, ${latest} is available`, hint: 'Run: brew upgrade cirrux' }
+    return { name, status: 'warn', message: `${current}, ${latest} is available`, hint: `Run: ${upgradeCommand(latest)}` }
   }
   return { name, status: 'pass', message: current }
 }

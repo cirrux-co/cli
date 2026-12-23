@@ -140,6 +140,67 @@ jobs:
             artifacts/cirrux-linux-x64/cirrux-linux-x64.tar.gz
             artifacts/cirrux-linux-arm64/cirrux-linux-arm64.tar.gz
 
+  # Builds from the tagged source rather than repackaging the compiled binary:
+  # the package runs on Arch's own Node, so one `any` package covers every
+  # architecture. Separate from update-tap so a break in Arch's rolling
+  # toolchain cannot hold up the Homebrew release.
+  arch-package:
+    needs: release
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - name: Install packaging tools
+        run: pacman -Syu --noconfirm --needed git pacman-contrib
+
+      - uses: actions/checkout@v4
+
+      # makepkg refuses to run as root; it needs sudo to install the
+      # dependencies the PKGBUILD declares.
+      - name: Create build user
+        run: |
+          useradd --create-home builder
+          echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
+          install -d -o builder -g builder /home/builder/pkg
+          install -o builder -g builder -m644 packaging/arch/PKGBUILD /home/builder/pkg/PKGBUILD
+
+      # --login gives makepkg and pnpm the build user's own $HOME instead of the
+      # root-owned one Actions sets for the container.
+      - name: Build package
+        run: |
+          sed -i "s/^pkgver=.*/pkgver=${VERSION}/; s/^pkgrel=.*/pkgrel=1/" /home/builder/pkg/PKGBUILD
+          runuser --login builder --command '
+            set -e
+            cd ~/pkg
+            updpkgsums
+            makepkg --syncdeps --noconfirm
+            makepkg --printsrcinfo > .SRCINFO
+          '
+
+      - name: Smoke test (installed package)
+        run: |
+          pacman -U --noconfirm "/home/builder/pkg/cirrux-cli-${VERSION}-1-any.pkg.tar.zst"
+          test "$(cirrux --version)" = "$VERSION"
+          cirrux help
+
+      # A name without the version gives the README a stable "latest" URL. It is
+      # only for downloading first: `pacman -U <url>` caches by filename, so with
+      # an unchanging name it would silently reinstall the old version.
+      - name: Copy package to a fixed name
+        run: cp "/home/builder/pkg/cirrux-cli-${VERSION}-1-any.pkg.tar.zst" /home/builder/pkg/cirrux-cli-any.pkg.tar.zst
+
+      - name: Add package to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          fail_on_unmatched_files: true
+          files: |
+            /home/builder/pkg/cirrux-cli-${{ env.VERSION }}-1-any.pkg.tar.zst
+            /home/builder/pkg/cirrux-cli-any.pkg.tar.zst
+            /home/builder/pkg/PKGBUILD
+            /home/builder/pkg/.SRCINFO
+
   update-tap:
     needs: release
     runs-on: ubuntu-latest
@@ -162,6 +223,7 @@ jobs:
             desc "CLI for Cirrux email"
             homepage "https://cirrux.co"
             version "${VERSION}"
+            license "Apache-2.0"
 
             on_macos do
               on_arm do

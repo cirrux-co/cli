@@ -8,6 +8,15 @@ Command-line interface for [Cirrux](https://cirrux.co). Browse mailboxes, read t
 brew install cirrux-co/tap/cirrux
 ```
 
+On Arch Linux or Manjaro, download the package from the latest release and install it:
+
+```bash
+curl -fLO https://github.com/cirrux-co/cli/releases/latest/download/cirrux-cli-any.pkg.tar.zst
+sudo pacman -U cirrux-cli-any.pkg.tar.zst
+```
+
+To update, run the same two commands again.
+
 ## Getting started
 
 ```bash
@@ -446,3 +455,7 @@ Once installed, ask your assistant something like _"show me the latest unread th
 - Docs & product: <https://cirrux.co>
 - Issues & source: <https://github.com/cirrux-co/cli>
 - Homebrew tap: <https://github.com/cirrux-co/homebrew-tap>
+
+## License
+
+The Cirrux CLI is licensed under the [Apache License 2.0](LICENSE). It covers this CLI only, not the Cirrux service, and grants no rights to the Cirrux name or logo.

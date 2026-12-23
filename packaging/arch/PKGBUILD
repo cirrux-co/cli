@@ -1,0 +1,43 @@
+# pkgver, pkgrel and sha256sums are set from the tag by the arch-package job in
+# .github/workflows/release.yml; the values committed here are not kept current.
+pkgname=cirrux-cli
+pkgver=0.65.0
+pkgrel=1
+pkgdesc="Command-line client for Cirrux email and Drive"
+arch=('any')
+url="https://github.com/cirrux-co/cli"
+license=('Apache-2.0')
+depends=('nodejs>=22.18' 'xdg-utils')
+makedepends=('pnpm' 'bun')
+provides=('cirrux')
+conflicts=('cirrux')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('7009bd0635b8b3a19b9f0bc1b7e0976e0ce213c69d927c21022d5af1c37b7688')
+
+prepare() {
+  cd "cli-$pkgver"
+  # Exact versions from upstream's lockfile; keep the store out of $HOME
+  pnpm install --frozen-lockfile --store-dir "$srcdir/pnpm-store"
+}
+
+build() {
+  cd "cli-$pkgver"
+  pnpm build
+  # tsdown leaves the npm dependencies external; fold them into one file
+  bun build dist/index.js --target=node --outfile cirrux.mjs
+  # Use the packaged Node, not whichever one is first on PATH
+  sed -i '1s|^#!.*|#!/usr/bin/node|' cirrux.mjs
+}
+
+check() {
+  cd "cli-$pkgver"
+  bun test
+}
+
+package() {
+  # src/update-check.ts recognises this install by its /usr/lib path
+  cd "cli-$pkgver"
+  install -Dm755 cirrux.mjs "$pkgdir/usr/lib/$pkgname/cirrux.mjs"
+  install -d "$pkgdir/usr/bin"
+  ln -s "/usr/lib/$pkgname/cirrux.mjs" "$pkgdir/usr/bin/cirrux"
+}

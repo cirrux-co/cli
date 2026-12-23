@@ -77,6 +77,18 @@ export async function checkForUpdate(currentVersion: string) {
   }
 }
 
+// Where packaging/arch/PKGBUILD installs the bundle. Node resolves the
+// /usr/bin/cirrux symlink, so import.meta.url names the real file.
+const ARCH_PACKAGE_DIR = 'file:///usr/lib/cirrux-cli/'
+
+/** The command that upgrades this install to `latestVersion`. */
+export function upgradeCommand(latestVersion: string, moduleUrl: string = import.meta.url): string {
+  if (moduleUrl.startsWith(ARCH_PACKAGE_DIR)) {
+    return `sudo pacman -U https://github.com/cirrux-co/cli/releases/download/v${latestVersion}/cirrux-cli-${latestVersion}-1-any.pkg.tar.zst`
+  }
+  return 'brew upgrade cirrux'
+}
+
 /**
  * Print the "update available" notice to stderr.
  *
@@ -86,6 +98,6 @@ export async function checkForUpdate(currentVersion: string) {
  */
 export function printUpdateNotice(currentVersion: string, latestVersion: string) {
   console.error(
-    `\nUpdate available: ${currentVersion} → ${latestVersion}\nRun \`brew upgrade cirrux\` to update.\n`
+    `\nUpdate available: ${currentVersion} → ${latestVersion}\nRun \`${upgradeCommand(latestVersion)}\` to update.\n`
   )
 }
